@@ -13,6 +13,18 @@ SPEC = importlib.util.spec_from_file_location("maclinx_runtime_identity", ROOT /
 identity = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(identity)
 
+# Keep the fixture's expected coverage independent of the implementation list:
+# removing a required startup file must fail these tests, not shrink the fixture.
+HOST_FILES = ("bin/darling", "bin/darlingserver",
+              "libexec/darling/usr/libexec/darling/mldr")
+STARTUP_FILES = ("/sbin/launchd", "/bin/launchctl", "/usr/libexec/shellspawn",
+                 "/usr/libexec/darling-prefsd")
+GUEST_FILES = STARTUP_FILES + (
+    "/usr/lib/dyld", "/usr/lib/libSystem.B.dylib", "/usr/lib/libobjc.A.dylib",
+    "/usr/lib/system/libdispatch.dylib", "/usr/lib/system/libsystem_kernel.dylib",
+    "/usr/lib/system/libsystem_pthread.dylib",
+    "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation")
+
 
 class RuntimeIdentity(unittest.TestCase):
     def setUp(self):
@@ -34,15 +46,16 @@ class RuntimeIdentity(unittest.TestCase):
                               "CMAKE_INSTALL_PREFIX:PATH=" + str(self.prefix) + "\n")
         self.guest = self.prefix / "libexec/darling"
         self.launcher = self.prefix / "bin/darling"
-        for name in identity.HOST_FILES:
+        for name in HOST_FILES:
             path = self.prefix / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(("original host identity fixture: " + name).encode())
             path.chmod(0o755)
-        for name in identity.GUEST_FILES:
+        for name in GUEST_FILES:
             path = self.guest / name.lstrip("/")
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(("original guest identity fixture: " + name).encode())
+            path.chmod(0o755 if name in STARTUP_FILES else 0o644)
         self.output = self.base / "identity.json"
 
     def git(self, repo, *args):
@@ -76,12 +89,14 @@ class RuntimeIdentity(unittest.TestCase):
         self.assertFalse(result["build_provenance_verified"])
         self.assertFalse(result["running_container_verified"])
         self.assertTrue(result["source"]["clean"])
-        self.assertEqual(len(result["artifacts"]), len(identity.HOST_FILES) + len(identity.GUEST_FILES))
+        self.assertEqual([(item["domain"], item["path"]) for item in result["artifacts"]],
+                         [("host", name) for name in HOST_FILES] +
+                         [("guest", name) for name in GUEST_FILES])
         self.assertEqual(value, self.generate())
 
     def test_changed_or_missing_critical_artifact_is_rejected(self):
         self.save()
-        for name in identity.HOST_FILES:
+        for name in HOST_FILES:
             with self.subTest(name=name):
                 path = self.prefix / name
                 original = path.read_bytes()
@@ -91,6 +106,52 @@ class RuntimeIdentity(unittest.TestCase):
                 path.write_bytes(original)
         path = self.guest / "usr/lib/dyld"
         path.unlink()
+        with self.assertRaises(identity.IdentityError):
+            self.verify()
+
+    def test_each_startup_file_content_permissions_and_presence_are_checked(self):
+        self.save()
+        for name in STARTUP_FILES:
+            path = self.guest / name.lstrip("/")
+            original = path.read_bytes()
+            for change in ("content", "mode", "missing"):
+                with self.subTest(name=name, change=change):
+                    try:
+                        if change == "content":
+                            # Preserve size so the digest must detect the change.
+                            path.write_bytes(b"X" + original[1:])
+                        elif change == "mode":
+                            path.chmod(0o644)
+                        else:
+                            path.unlink()
+                        with self.assertRaises(identity.IdentityError):
+                            self.verify()
+                        if change == "missing":
+                            with self.assertRaises(identity.IdentityError):
+                                self.generate()
+                    finally:
+                        path.write_bytes(original)
+                        path.chmod(0o755)
+
+    def test_each_startup_file_owner_and_incomplete_records_are_checked(self):
+        original = self.generate()
+        for name in STARTUP_FILES:
+            for change in ("owner", "omitted"):
+                with self.subTest(name=name, change=change):
+                    value = copy.deepcopy(original)
+                    record = next(item for item in value["artifacts"] if item["path"] == name)
+                    self.assertEqual(record["uid"], os.getuid())
+                    self.assertEqual(record["mode"], 0o755)
+                    if change == "owner":
+                        record["uid"] += 1
+                    else:
+                        value["artifacts"].remove(record)
+                    self.save(value)
+                    with self.assertRaises(identity.IdentityError):
+                        self.verify()
+        original["artifacts"] = [item for item in original["artifacts"]
+                                 if item["path"] not in STARTUP_FILES]
+        self.save(original)
         with self.assertRaises(identity.IdentityError):
             self.verify()
 

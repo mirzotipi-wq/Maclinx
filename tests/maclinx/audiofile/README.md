@@ -10,8 +10,22 @@ padding. It accepts additional chunks and arbitrary chunk ordering. It does not
 require a particular padding byte value or a fixed WAVE header size.
 
 The fixture then reopens the file through public APIs, verifies audio byte and
-packet counts, checks the PCM frame layout and original sample bytes, and checks
+packet counts, and checks the requested 44100 Hz rate, linear PCM format ID,
+packet/frame strides, mono channel count and sample width. Relevant format flags
+must preserve integer representation, signedness, zero fractional bits and
+little-endian byte order for the 24-bit samples. It compares sample meaning,
+allowing flag normalization that cannot change these full-width mono samples:
+packing, alignment and interleaving flags, and byte order for 8-bit samples.
+It checks the original sample bytes and
 `kExtAudioFileProperty_FileLengthFrames`. Each PCM packet contains one frame.
+After the exact-frame read, a second read requests one additional frame with
+enough buffer space for that frame. Its byte and packet counts must still equal
+the original audio length, and its returned samples must match. This catches
+physical padding exposed as audio even if the count properties are correct.
+The extended read accepts only success or the documented end-of-file result;
+it does not pin an EOF status convention that the current packet-read
+documentation leaves unspecified. The independent RIFF parser remains limited
+to container alignment and payload checks; format preservation uses public APIs.
 The even-length cases are controls for the odd-length padding cases. Each run
 owns a unique temporary directory and removes its files. A nonzero exit or any
 `FAIL` record indicates failure. The final JSON summary reports `checks`,
@@ -77,4 +91,10 @@ inspection was used.
   public creation, closing, opening, packet I/O and property interfaces.
 - [Apple AudioFileWritePackets](https://developer.apple.com/documentation/audiotoolbox/audiofilewritepackets(_:_:_:_:_:_:_:)):
   actual packet-write count and the packet/frame equivalence for uncompressed audio.
+- [Apple AudioFileReadPacketData](https://developer.apple.com/documentation/audiotoolbox/audiofilereadpacketdata(_:_:_:_:_:_:_:)):
+  caller buffer capacity, actual byte and packet counts, and reduced counts at EOF.
+- [Apple end-of-file result](https://developer.apple.com/documentation/audiotoolbox/kaudiofileendoffileerror):
+  the Audio File Services end-of-file status.
+- [Apple audio format flags](https://developer.apple.com/documentation/coreaudiotypes/audio-format-flags):
+  sample representation, byte order, packing and alignment meanings.
 - Public source-SDK `AudioFile.h`, `ExtendedAudioFile.h` and PCM format declarations.

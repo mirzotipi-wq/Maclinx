@@ -10,6 +10,7 @@ static unsigned checks;
 static unsigned failures;
 static Class initialized_classes[2];
 static unsigned initialization_count;
+static unsigned initialization_count_at_dispatch;
 
 static int check(int condition, const char *name)
 {
@@ -36,6 +37,7 @@ static int add_seven(id receiver, SEL selector, int value)
 {
     (void)receiver;
     (void)selector;
+    initialization_count_at_dispatch = initialization_count;
     return value + 7;
 }
 
@@ -114,9 +116,6 @@ int main(void)
     objc_registerClassPair(child);
     check(objc_getClass(child_name) == child, "registered_subclass_lookup");
     check(class_getSuperclass(child) == base, "subclass_superclass");
-    check(class_getInstanceMethod(child, transform) != NULL, "inherited_method_lookup");
-    check(class_getInstanceMethod(child, missing) == NULL, "missing_method_lookup");
-
     base_object = class_createInstance(base, 0);
     child_object = class_createInstance(child, 0);
     if (!check(base_object != nil && child_object != nil, "instance_allocation"))
@@ -124,12 +123,23 @@ int main(void)
     check(object_getClass(base_object) == base && object_getClass(child_object) == child,
           "instance_classes");
 
+    /*
+     * The first message must target the child: its dispatch must initialize
+     * both classes, with the base first. Setup and identity checks above use
+     * only C runtime calls; the initializer records receivers without messages.
+     * Public contract: https://developer.apple.com/documentation/objectivec/nsobject-swift.class/initialize()
+     */
+    check(initialization_count == 0, "initialize_deferred_until_first_message");
     /* The cast matches the installed method's return and argument types. */
     int (*send_transform)(id, SEL, int) = (int (*)(id, SEL, int))objc_msgSend;
-    check(send_transform(base_object, transform, 23) == 30, "root_dispatch");
     check(send_transform(child_object, transform, 23) == 30, "inherited_dispatch");
+    check(initialization_count_at_dispatch == 2,
+          "both_classes_initialized_before_first_method_body");
     check(initialization_count == 2 && initialized_classes[0] == base &&
           initialized_classes[1] == child, "superclass_initialized_before_subclass");
+    check(send_transform(base_object, transform, 23) == 30, "root_dispatch");
+    check(class_getInstanceMethod(child, transform) != NULL, "inherited_method_lookup");
+    check(class_getInstanceMethod(child, missing) == NULL, "missing_method_lookup");
     check(!class_addMethod(base, transform, (IMP)triple, types),
           "duplicate_method_rejected");
     check(send_transform(base_object, transform, 23) == 30,

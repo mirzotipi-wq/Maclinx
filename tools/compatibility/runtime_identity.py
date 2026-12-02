@@ -42,7 +42,11 @@ REQUIRED_SUBMODULES = tuple("src/external/" + name for name in (
     "libsystem", "xnu"))
 HOST_FILES = ("bin/darling", "bin/darlingserver",
               "libexec/darling/usr/libexec/darling/mldr")
-GUEST_FILES = ("/usr/lib/dyld", "/usr/lib/libSystem.B.dylib",
+# Startup executable paths are installed beneath the guest root, as recorded
+# by CMake's install_manifest.txt (including the retained first runtime run).
+GUEST_FILES = ("/sbin/launchd", "/bin/launchctl", "/usr/libexec/shellspawn",
+               "/usr/libexec/darling-prefsd",
+               "/usr/lib/dyld", "/usr/lib/libSystem.B.dylib",
                "/usr/lib/libobjc.A.dylib", "/usr/lib/system/libdispatch.dylib",
                "/usr/lib/system/libsystem_kernel.dylib",
                "/usr/lib/system/libsystem_pthread.dylib",

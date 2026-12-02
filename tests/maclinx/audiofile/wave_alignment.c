@@ -118,6 +118,8 @@ static int run_case(const char *directory, UInt32 bits, UInt32 frames)
     ExtAudioFileRef extended = NULL;
     CFURLRef url = NULL;
     UInt32 packet_count, bytes, size;
+    AudioFormatFlags meaning_flags = kAudioFormatFlagIsFloat |
+        kAudioFormatFlagIsSignedInteger | kLinearPCMFormatFlagsSampleFractionMask;
     SInt64 frame_count = -1;
     UInt32 sample_bytes = frames * (bits / 8);
     int ok = 0;
@@ -132,6 +134,8 @@ static int run_case(const char *directory, UInt32 bits, UInt32 frames)
     format.mFormatFlags = kAudioFormatFlagIsPacked;
     if (bits == 24)
         format.mFormatFlags |= kAudioFormatFlagIsSignedInteger;
+    if (bits > 8)
+        meaning_flags |= kAudioFormatFlagIsBigEndian;
     format.mBytesPerPacket = bits / 8;
     format.mFramesPerPacket = 1;
     format.mBytesPerFrame = bits / 8;
@@ -168,11 +172,20 @@ static int run_case(const char *directory, UInt32 bits, UInt32 frames)
     size = sizeof(reopened);
     if (!status_ok(AudioFileGetProperty(file, kAudioFilePropertyDataFormat,
                                        &size, &reopened), "reopened format") ||
-        !check(size == sizeof(reopened) && reopened.mFramesPerPacket == 1 &&
+        !check(size == sizeof(reopened) &&
+               reopened.mSampleRate == format.mSampleRate &&
+               reopened.mFormatID == kAudioFormatLinearPCM &&
+               reopened.mBytesPerPacket == bits / 8 &&
+               reopened.mFramesPerPacket == 1 &&
                reopened.mBytesPerFrame == bits / 8 &&
                reopened.mChannelsPerFrame == 1 &&
                reopened.mBitsPerChannel == bits,
-               "reopened PCM frame layout"))
+               "reopened PCM rate, format and frame layout") ||
+        /* Full-width mono samples make packing, alignment and interleaving
+         * flag normalization immaterial; byte order matters only above 8 bits. */
+        !check((reopened.mFormatFlags & meaning_flags) ==
+               (format.mFormatFlags & meaning_flags),
+               "reopened PCM sample interpretation"))
         goto done;
     packet_count = frames;
     bytes = sizeof(actual);
@@ -183,6 +196,25 @@ static int run_case(const char *directory, UInt32 bits, UInt32 frames)
                memcmp(actual, samples, sample_bytes) == 0,
                "readback returns exactly the original frames"))
         goto done;
+    /* Request one extra frame with enough capacity for it. The documented
+     * output counts at EOF must exclude physical RIFF padding. */
+    packet_count = frames + 1;
+    bytes = packet_count * format.mBytesPerPacket;
+    if (!check(bytes <= sizeof(actual), "bounded read beyond audio end"))
+        goto done;
+    memset(actual, 0, sizeof(actual));
+    {
+        OSStatus status = AudioFileReadPacketData(file, false, &bytes, NULL, 0,
+                                                  &packet_count, actual);
+        /* The public contract describes reduced counts and an EOF result;
+         * do not require a particular success/EOF reporting convention. */
+        if (!check(status == noErr || status == kAudioFileEndOfFileError,
+                   "extended packet read succeeds or reports EOF") ||
+            !check(packet_count == frames && bytes == sample_bytes &&
+                   memcmp(actual, samples, sample_bytes) == 0,
+                   "read beyond audio end excludes padding and extra frames"))
+            goto done;
+    }
     if (!status_ok(ExtAudioFileOpenURL(url, &extended), "ExtAudioFileOpenURL"))
         goto done;
     size = sizeof(frame_count);

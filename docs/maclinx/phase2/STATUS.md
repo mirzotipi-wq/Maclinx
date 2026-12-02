@@ -1,8 +1,12 @@
 # Phase 2 status
 
 Baseline: `7e4f9c17c97df6db2f5b9c5e96e178d1adb2d722`, default branch
-`master`. This is an active campaign; the agent ledger records actual work,
-including unfinished assignments. Phase 1 remains preserved in its own reports.
+`master`. The requested **100-agent campaign is complete**: 99 assignments
+returned results; one ring-buffer audit was stopped by automatic cybersecurity
+review before producing a result, and no changes from it were accepted. Workers
+ran in batches of at most three; A098 was delegated by A095. The
+[agent ledger](AGENTS.json) records every spawned assignment and outcome.
+Phase 2 remains in progress. Phase 1 is preserved in its own reports.
 
 ## First integration checkpoint
 
@@ -75,17 +79,47 @@ blocked at runtime startup. [runtime_attempts.json](runtime_attempts.json)
 records the exact revision and retained artifact identity.
 
 The original evidence collector missed the separate `var/log` tree and collected
-logs only after shutdown. Commit `8da06d206f96afc0532c4c6547ff9aaa3af19ac3`
-captures both log trees before shutdown and enables the existing supported
-server debug logging. Its diagnostic runtime attempt is in progress; no exact
-underlying startup cause is asserted yet.
+logs only after shutdown. The completed
+[diagnostic core run](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46806335046)
+at `8da06d206f96afc0532c4c6547ff9aaa3af19ac3` captures both log trees before
+shutdown and enables the existing supported server debug logging. Configuration,
+the selected core build, normal installation and source/install identity again
+passed. All four probes compiled, linked, were signed and passed signature
+verification; each guest run exited 1 with the same shellspawn timeout, reached
+no API assertions and has `behavior_validated: false`.
 
-Both hosted GCC and Clang sanitizer lanes are
-[green at that published revision](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46806335064),
-including the required actual signer/checker and native AU/HAL regressions.
-The versioned-linker discovery failures from the earlier attempts are repaired;
-required tests still fail rather than silently skipping. CI outcomes remain
-tied to their actual revision.
+The retained logs show `launchd`, `launchctl` and `darling-prefsd` activity, but
+no `shellspawn` activity. Both log trees are cumulative snapshots, so repeated
+records cannot establish independent activity in every probe invocation. The
+underlying startup cause remains unestablished. Static review confirms that the
+shellspawn job is installed, directory enumeration includes its location, and
+its plist has no disabling filter. Managed launchctl logs through syslog, so
+missing console errors do not prove job loading succeeded. The next bounded
+observation is one isolated startup's directory discovery, path checks, plist
+read and job-submission result using an external tracer or source debugger.
+The exact artifact ID, name and SHA-256 are preserved in
+[runtime_attempts.json](runtime_attempts.json), alongside the first run.
+
+Hosted GCC and Clang sanitizer lanes were
+[green at `8da06d206f96afc0532c4c6547ff9aaa3af19ac3`](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46806335064).
+The subsequent [hosted CI run](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46808603050)
+at `475531bd41f11d1454fd3e26c56937a9033d11b4` is also green: **43 Clang and
+40 GCC CTest entries**, including the required actual signer/checker and native
+AU/HAL regressions. The versioned-linker discovery failures from the earlier
+attempts are repaired; required tests still fail rather than silently skipping.
+CI outcomes remain tied to their actual revision.
+
+Current follow-up changes expand identity coverage to **14 selected installed
+files**, adding the guest startup executables, and strengthen the Objective-C
+and dispatch probes. The strengthened probes compile against the public SDK;
+their guest assertions remain unexecuted. These changes postdate both recorded
+runtime attempts and are not validated by those runs. Selected-file integrity
+still does not authenticate build provenance or prove which files a container
+loaded.
+
+Complete current builds of the graphics, audio and media owner targets remain
+open. The selected `core` build and host regression results do not establish
+those broader builds or their guest execution.
 
 No Logic Pro, displayed Studio GUI, captured guest audio, physical device or
 performance support is established by these results.

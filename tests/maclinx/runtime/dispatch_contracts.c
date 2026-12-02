@@ -202,33 +202,58 @@ static void thread_specific_storage(void)
     equal("tls_key_delete", pthread_key_delete(key), 0);
 }
 
-struct lifetime_state { unsigned completed, errors; dispatch_semaphore_t finalized; };
+struct lifetime_state {
+    unsigned completed, errors;
+    dispatch_semaphore_t started, proceed, finalized;
+};
 
 static void lifetime_work(void *context)
 {
     struct lifetime_state *state = context;
+    dispatch_semaphore_signal(state->started);
+    long result = dispatch_semaphore_wait(state->proceed, deadline());
+    /* A timeout must terminate the probe, not let the work finish before release. */
+    if (result != 0)
+        equal("lifetime_callback_proceed", result, 0);
     __atomic_store_n(&state->completed, 1, __ATOMIC_SEQ_CST);
 }
 
 static void lifetime_finalizer(void *context)
 {
     struct lifetime_state *state = context;
+    dispatch_semaphore_t finalized = state->finalized;
     if (__atomic_load_n(&state->completed, __ATOMIC_SEQ_CST) != 1)
         __atomic_add_fetch(&state->errors, 1, __ATOMIC_SEQ_CST);
-    dispatch_semaphore_signal(state->finalized);
+    /* Do not access the stack context after publishing finalization. */
+    dispatch_semaphore_signal(finalized);
+    dispatch_release(finalized);
 }
 
 static void queue_lifetime(void)
 {
-    struct lifetime_state state = {.finalized = dispatch_semaphore_create(0)};
+    struct lifetime_state state = {
+        .started = dispatch_semaphore_create(0),
+        .proceed = dispatch_semaphore_create(0),
+        .finalized = dispatch_semaphore_create(0)
+    };
     dispatch_queue_t queue = dispatch_queue_create("org.maclinx.contract.lifetime", DISPATCH_QUEUE_SERIAL);
-    equal("lifetime_objects_created", queue != NULL && state.finalized != NULL, 1);
+    equal("lifetime_objects_created", queue != NULL && state.started != NULL &&
+          state.proceed != NULL && state.finalized != NULL, 1);
+    /* The finalizer owns a reference until its signal call has returned. */
+    dispatch_retain(state.finalized);
     dispatch_set_context(queue, &state);
     dispatch_set_finalizer_f(queue, lifetime_finalizer);
     dispatch_async_f(queue, &state, lifetime_work);
+    equal("lifetime_callback_started", dispatch_semaphore_wait(state.started, deadline()), 0);
+    equal("work_outstanding_at_final_release", __atomic_load_n(&state.completed, __ATOMIC_SEQ_CST), 0);
     dispatch_release(queue);
+    /* Only the external owner opens the gate, after its final queue release. */
+    dispatch_semaphore_signal(state.proceed);
     equal("finalizer_called_after_release", dispatch_semaphore_wait(state.finalized, deadline()), 0);
     equal("pending_work_retained_queue", __atomic_load_n(&state.errors, __ATOMIC_SEQ_CST), 0);
+    equal("lifetime_work_completed", __atomic_load_n(&state.completed, __ATOMIC_SEQ_CST), 1);
+    dispatch_release(state.started);
+    dispatch_release(state.proceed);
     dispatch_release(state.finalized);
 }
 

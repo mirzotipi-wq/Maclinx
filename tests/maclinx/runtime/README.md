@@ -25,6 +25,15 @@ This command only compiles a Mach-O object. Linking and running require the
 installed guest and the builder's matching runtime identity, as documented by
 `python3 tools/compatibility/guest.py --help`. The ten-second alarm fails a
 stalled probe; the guest launcher must also retain its external timeout.
+
+The identity covers the selected runtime libraries and startup executables,
+including guest `/sbin/launchd`, `/bin/launchctl`, `/usr/libexec/shellspawn`, and
+`/usr/libexec/darling-prefsd`. Their bytes, owner, permissions and resolved paths
+must match the recorded installation. Missing files or an older identity that
+omits these startup executables are rejected; regenerate the identity after an
+owned installation. This is local selected-file integrity evidence, not
+authenticated build provenance or proof of which files a container loaded.
+
 A passing execution must exit zero and emit one complete JSON summary with
 `schema_version: 1`, `probe: "objc_core_contracts"`, `status: "PASS"`, a positive
 integer `checks`, and integer `failures: 0`. A compile report is not that

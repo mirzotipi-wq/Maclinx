@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "requested_agents": 100,
+  "spawned_agents": 100,
   "concurrent_workers": 3,
-  "spawned_agents": 84,
+  "execution": "Successive batches with at most three active workers; A098 was delegated by A095.",
+  "outcomes": {
+    "completed": 99,
+    "blocked": 1
+  },
   "agents": [
     {
       "id": "A001",
@@ -505,7 +510,105 @@
     {
       "id": "A084",
       "task": "runtime_probe_review",
-      "status": "running"
+      "status": "completed",
+      "outcome": "Audited four required runtime probes; meaningful public API checks found, but ObjC first-message initialization and deterministic outstanding-dispatch lifetime coverage needed strengthening."
+    },
+    {
+      "id": "A085",
+      "task": "bootstrap_identity",
+      "status": "completed",
+      "outcome": "Added four manifest-confirmed bootstrap executables to selected identity; 22 identity and five LFS tests pass, incomplete historical records rejected."
+    },
+    {
+      "id": "A086",
+      "task": "objc_initialize_probe",
+      "status": "completed",
+      "outcome": "First public Objective-C message now targets child and verifies both initializers precede its method; strict SDK object and17classifier tests pass."
+    },
+    {
+      "id": "A087",
+      "task": "dispatch_lifetime_probe",
+      "status": "completed",
+      "outcome": "Added bounded callback gate guaranteeing outstanding work at final external queue release and safe finalizer semaphore ownership; strict SDK object passes."
+    },
+    {
+      "id": "A088",
+      "task": "objc_probe_review",
+      "status": "completed",
+      "outcome": "Independent revised Objective-C initialization probe review found no defect; first child dispatch and ABI/once assertions are meaningful."
+    },
+    {
+      "id": "A089",
+      "task": "dispatch_probe_review",
+      "status": "completed",
+      "outcome": "Independent dispatch lifetime handshake review found no defect; outstanding work, finalizer/context ownership and bounded exits are coherent."
+    },
+    {
+      "id": "A090",
+      "task": "startup_identity_review",
+      "status": "completed",
+      "outcome": "Confirmed startup paths and identity scope; 21 independent path/hash/mode/owner/incomplete-record mutation cases rejected."
+    },
+    {
+      "id": "A091",
+      "task": "native_dispatch_attempt",
+      "status": "completed",
+      "outcome": "Real pinned native libdispatch configure passed; build blocked by missing mach/port.h and a compiler warning. No replacement runtime or probe execution."
+    },
+    {
+      "id": "A092",
+      "task": "wave_fixture_review",
+      "status": "completed",
+      "outcome": "Independent WAVE alignment fixture review found no blocker; identified format-preservation and EOF-read assertion gaps."
+    },
+    {
+      "id": "A093",
+      "task": "graphics_extent_review",
+      "status": "completed",
+      "outcome": "Independent actual graphics helper oracle passed 36296 GCC/Clang sanitizer vectors, including 12186 preserved-output rejections."
+    },
+    {
+      "id": "A094",
+      "task": "wave_readback_contracts",
+      "status": "completed",
+      "outcome": "Added WAVE semantic format preservation and bounded EOF read; strict SDK object and six classifier tests pass."
+    },
+    {
+      "id": "A095",
+      "task": "runtime_startup_diagnosis",
+      "status": "completed",
+      "outcome": "Corrected runtime logs show launchd, launchctl and prefsd, no shellspawn; narrowed unresolved startup to daemon discovery/loading/submission. No speculative repair."
+    },
+    {
+      "id": "A096",
+      "task": "runtime_artifact_review",
+      "status": "completed",
+      "outcome": "Verified artifact digest, all probe stages and object/executable hashes; both cumulative log trees retained, all four guest probes failed before assertions."
+    },
+    {
+      "id": "A097",
+      "task": "wave_readback_review",
+      "status": "completed",
+      "outcome": "Independent WAVE readback delta review found no issue in semantic flags, request capacity, exact EOF counts or eight-case summary."
+    },
+    {
+      "id": "A098",
+      "task": "a095_runtime_startup_diagnosis/launchd_job_scan",
+      "status": "completed",
+      "outcome": "Independent launchctl job scan confirmed installation/enumeration/static filters; runtime discovery or submission result remains unknown, no repair inferred.",
+      "canonical_name": "/root/a095_runtime_startup_diagnosis/launchd_job_scan"
+    },
+    {
+      "id": "A099",
+      "task": "runtime_evidence_docs",
+      "status": "completed",
+      "outcome": "Updated exact-revision hosted results and completed diagnostic runtime evidence, preserved original record and qualified 14-file identity/probe follow-up."
+    },
+    {
+      "id": "A100",
+      "task": "campaign_closeout_review",
+      "status": "completed",
+      "outcome": "Final independent nine-file review found no blocker;22 identity tests, JSON parsing and diff check pass; exact-revision host versus guest evidence remains explicit."
     }
   ]
 }
