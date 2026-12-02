@@ -101,6 +101,17 @@ maclinx_test(studio_waveform appkit/StudioWaveform.c appkit/test_waveform.c)
 target_link_libraries(studio_waveform PRIVATE m)
 maclinx_instrument(studio_waveform)
 
+maclinx_test(original_au_dsp audiounit/OriginalDSP.cpp audiounit/dsp_tests.cpp)
+target_link_libraries(original_au_dsp PRIVATE m)
+maclinx_instrument(original_au_dsp)
+
+maclinx_test(coremidi_local "${MACLINX_ROOT}/src/frameworks/CoreMIDI/src/MIDI1.cpp"
+    coremidi/midi_contracts.cpp coremidi/host_cf.cpp)
+target_include_directories(coremidi_local PRIVATE coremidi/host_shim
+    "${MACLINX_ROOT}/src/frameworks/CoreMIDI/include")
+target_compile_definitions(coremidi_local PRIVATE MACLINX_HOST_TEST)
+maclinx_instrument(coremidi_local)
+
 add_test(NAME compatibility_python
     COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_*.py" -v)
 set_tests_properties(compatibility_python PROPERTIES TIMEOUT 120 LABELS "linux-host;diagnostics")

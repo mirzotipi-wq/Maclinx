@@ -26,6 +26,8 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include "AudioComponentManager.h"
 #include "AudioUnitUtilitiesInternal.h"
 #include <iostream>
+#include <new>
+#include <algorithm>
 
 AudioComponent AudioComponentRegister(const AudioComponentDescription *inDesc, CFStringRef inName,
 	UInt32 inVersion, AudioComponentFactoryFunction inFactory)
@@ -33,8 +35,14 @@ AudioComponent AudioComponentRegister(const AudioComponentDescription *inDesc, C
 	if (!inDesc || !inName || !inFactory)
 		return nullptr;
 
-	const char* name = CFStringGetCStringPtr(inName, kCFStringEncodingUTF8);
-	return AudioComponentManager::instance()->registerComponent(inDesc, name, inVersion, inFactory);
+	try
+	{
+		std::string name;
+		if (!AudioComponentManager::copyUTF8String(inName, name))
+			return nullptr;
+		return AudioComponentManager::instance()->registerComponent(inDesc, name, inVersion, inFactory);
+	}
+	catch (const std::bad_alloc&) { return nullptr; }
 }
 
 // iOS's I/O unit, RemoteIO, is the HAL output unit here: output on element 0, input on element 1
@@ -51,66 +59,81 @@ static const AudioComponentDescription* resolveRemoteIO(const AudioComponentDesc
 	return desc;
 }
 
+static AudioComponent nextCarbonComponent(AudioComponent previous, const AudioComponentDescription* desc)
+{
+	Component component = reinterpret_cast<Component>(previous);
+	while ((component = ::FindNextComponent(component, const_cast<ComponentDescription*>(
+		reinterpret_cast<const ComponentDescription*>(desc)))) != nullptr)
+	{
+		AudioComponentDescription found;
+		if (::GetComponentInfo(component, reinterpret_cast<ComponentDescription*>(&found), nullptr, nullptr, nullptr) != noErr
+			|| AudioComponentManager::instance()->findMatching(&found).empty())
+			return reinterpret_cast<AudioComponent>(component);
+	}
+	return nullptr;
+}
+
 AudioComponent AudioComponentFindNext(AudioComponent inComponent, const AudioComponentDescription* inDesc)
 {
+	if (!inDesc)
+		return nullptr;
 	AudioComponentDescription storage;
 	const AudioComponentDescription* desc = resolveRemoteIO(inDesc, &storage);
 	auto matching = AudioComponentManager::instance()->findMatching(desc);
-	if (!matching.empty())
+	if (!inComponent && !matching.empty())
+		return matching.front();
+	if (AudioComponentManager::isOurInstance(inComponent))
 	{
-		if (!inComponent)
-			return matching[0];
-		
-		for (size_t i = 0; i < matching.size()-1; i++)
-		{
-			if (matching[i] == inComponent)
-			{
-				return matching[i+1];
-			}
-		}
+		auto it = std::find(matching.begin(), matching.end(), inComponent);
+		if (it == matching.end())
+			return nullptr;
+		if (++it != matching.end())
+			return *it;
+		// Managed integer IDs are not Carbon handles. Begin the legacy list
+		// only after exhausting the managed list, omitting duplicate types.
+		return nextCarbonComponent(nullptr, desc);
 	}
-
-	return (AudioComponent) ::FindNextComponent(Component(inComponent), (ComponentDescription*) desc);
+	return nextCarbonComponent(inComponent, desc);
 }
 
 UInt32 AudioComponentCount(const AudioComponentDescription* inDesc)
 {
+	if (!inDesc)
+		return 0;
 	AudioComponentDescription storage;
 	const AudioComponentDescription* desc = resolveRemoteIO(inDesc, &storage);
-	const UInt32 carbonComponents = ::CountComponents((ComponentDescription*) desc);
-	UInt32 numDuplicates = 0;
-	Component carbonComponent = nullptr;
-
-	while ((carbonComponent = ::FindNextComponent(carbonComponent, (ComponentDescription*) desc)) != nullptr)
-	{
-		ComponentDescription cd;
-
-		::GetComponentInfo(carbonComponent, &cd, nullptr, nullptr, nullptr);
-
-		if (::AudioComponentFindNext(nullptr, (AudioComponentDescription*) &cd) != nullptr)
-			numDuplicates++;
-	}
-	
-	return AudioComponentManager::instance()->findMatching(desc).size() + carbonComponents - numDuplicates;
+	UInt32 count = static_cast<UInt32>(AudioComponentManager::instance()->findMatching(desc).size());
+	AudioComponent component = nullptr;
+	while ((component = nextCarbonComponent(component, desc)) != nullptr)
+		++count;
+	return count;
 }
 
-OSStatus AudioComponentCopyName(AudioComponent component, CFStringRef* outName)
+OSStatus AudioComponentCopyName(AudioComponent component, CFStringRef* outName) try
 {
+	if (!outName)
+		return paramErr;
+	*outName = nullptr;
+	if (!component)
+		return invalidComponentID;
 	if (AudioComponentManager::isOurInstance(component))
 	{
-		const char* name;
+		std::string name;
 		OSStatus status = AudioComponentManager::instance()->getName(component, &name);
 
 		if (status == noErr)
-			*outName = CFStringCreateWithCString(nullptr, name, kCFStringEncodingUTF8);
+			*outName = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8*>(name.data()),
+				static_cast<CFIndex>(name.size()), kCFStringEncodingUTF8, false);
 		else
 			*outName = nullptr;
 
-		return status;
+		return status == noErr && !*outName ? memFullErr : status;
 	}
 	else
 	{
 		Handle handle = ::NewEmptyHandle();
+		if (!handle)
+			return memFullErr;
 		OSStatus status = ::GetComponentInfo(Component(component), nullptr, handle, nullptr, nullptr);
 
 		if (status != noErr)
@@ -128,8 +151,16 @@ OSStatus AudioComponentCopyName(AudioComponent component, CFStringRef* outName)
 	}
 }
 
+catch (const std::bad_alloc&)
+{
+	if (outName) *outName = nullptr;
+	return memFullErr;
+}
+
 OSStatus AudioComponentGetDescription(AudioComponent component, AudioComponentDescription* outDesc)
 {
+	if (!outDesc) return paramErr;
+	if (!component) return invalidComponentID;
 	if (AudioComponentManager::isOurInstance(component))
 	{
 		return AudioComponentManager::instance()->getDescription(component, outDesc);
@@ -175,8 +206,6 @@ struct CarbonThng
 #ifdef __LITTLE_ENDIAN__
 #	define SWAP(x) x = _bswap(x)
 
-static inline uint16_t _bswap(uint16_t v) { return __builtin_bswap16(v); }
-static inline int16_t _bswap(int16_t v) { return __builtin_bswap16(v); }
 static inline uint32_t _bswap(uint32_t v) { return __builtin_bswap32(v); }
 
 #else
@@ -185,6 +214,8 @@ static inline uint32_t _bswap(uint32_t v) { return __builtin_bswap32(v); }
 
 OSStatus AudioComponentGetVersion(AudioComponent component, UInt32* outVersion)
 {
+	if (!outVersion) return paramErr;
+	if (!component) return invalidComponentID;
 	if (AudioComponentManager::isOurInstance(component))
 	{
 		return AudioComponentManager::instance()->getVersion(component, (uint32_t*) outVersion);
@@ -212,7 +243,7 @@ OSStatus AudioComponentGetVersion(AudioComponent component, UInt32* outVersion)
 		for (int i = 1; i <= count; i++)
 		{
 			Handle handle = ::Get1IndResource('thng', i);
-			if (handle && ::GetHandleSize(handle) >= sizeof(CarbonThng))
+			if (handle && ::GetHandleSize(handle) >= static_cast<Size>(sizeof(CarbonThng)))
 			{
 				CarbonThng thng = *((CarbonThng*) *handle);
 
@@ -239,14 +270,14 @@ OSStatus AudioComponentGetVersion(AudioComponent component, UInt32* outVersion)
 
 #if !TARGET_OS_IPHONE
 
-NSImage* AudioComponentGetIcon(AudioComponent component)
+NSImage* AudioComponentGetIcon(AudioComponent)
 {
 	return nullptr;
 }
 
 #else
 
-UIImage* AudioComponentGetIcon(AudioComponent component, float desiredPointSize)
+UIImage* AudioComponentGetIcon(AudioComponent, float)
 {
 	return nullptr;
 }
@@ -255,6 +286,9 @@ UIImage* AudioComponentGetIcon(AudioComponent component, float desiredPointSize)
 
 OSStatus AudioComponentInstanceNew(AudioComponent component, AudioComponentInstance* outInstance)
 {
+	if (!outInstance) return paramErr;
+	*outInstance = nullptr;
+	if (!component) return invalidComponentID;
 	if (AudioComponentManager::isOurInstance(component))
 	{
 		return AudioComponentManager::instance()->instantiate(component, outInstance);
@@ -265,27 +299,30 @@ OSStatus AudioComponentInstanceNew(AudioComponent component, AudioComponentInsta
 	}
 }
 
-void AudioComponentInstantiate(AudioComponent component, AudioComponentInstantiationOptions opts, void(^handler)(AudioComponentInstance, OSStatus))
+void AudioComponentInstantiate(AudioComponent, AudioComponentInstantiationOptions, void(^)(AudioComponentInstance, OSStatus))
 {
 	std::cerr << "AudioComponentInstantiate(): NOT IMPLEMENTED\n";
 }
 
 OSStatus AudioComponentInstanceDispose(AudioComponentInstance inst)
 {
-	AUListenersForgetUnit(inst);
-
+	if (!inst)
+		return badComponentInstance;
 	if (AudioComponentManager::isOurInstance(inst))
 	{
 		return AudioComponentManager::instance()->dispose(inst);
 	}
 	else
 	{
+		AUListenersForgetUnit(inst);
 		return ::CloseComponent(inst);
 	}
 }
 
 AudioComponent AudioComponentInstanceGetComponent(AudioComponentInstance inst)
 {
+	if (!inst)
+		return nullptr;
 	if (AudioComponentManager::isOurInstance(inst))
 	{
 		return AudioComponentManager::instance()->getComponent(inst);
@@ -298,10 +335,12 @@ AudioComponent AudioComponentInstanceGetComponent(AudioComponentInstance inst)
 
 Boolean AudioComponentInstanceCanDo(AudioComponentInstance inst, SInt16 sel)
 {
+	if (!inst)
+		return false;
 	if (AudioComponentManager::isOurInstance(inst))
 	{
 		AudioComponentPlugInInterface* iface = AudioComponentManager::instance()->instanceInterface(inst);
-		return iface->Lookup(sel) != nullptr;
+		return iface && iface->Lookup && iface->Lookup(sel) != nullptr;
 	}
 	else
 	{
@@ -309,15 +348,18 @@ Boolean AudioComponentInstanceCanDo(AudioComponentInstance inst, SInt16 sel)
 	}
 }
 
-OSStatus AudioComponentCopyConfigurationInfo(AudioComponent component, CFDictionaryRef* outInfo)
+OSStatus AudioComponentCopyConfigurationInfo(AudioComponent, CFDictionaryRef* outInfo)
 {
-	std::cerr << "AudioComponentCopyConfigurationInfo(): NOT IMPLEMENTED\n";
-	*outInfo = CFDictionaryCreate(nullptr, nullptr, nullptr, 0, nullptr, nullptr);
-	return noErr;
+	if (!outInfo)
+		return paramErr;
+	*outInfo = nullptr;
+	return unimpErr;
 }
 
-OSStatus AudioComponentValidate(AudioComponent component, CFDictionaryRef validationParams, AudioComponentValidationResult* result)
+OSStatus AudioComponentValidate(AudioComponent, CFDictionaryRef, AudioComponentValidationResult* result)
 {
-	*result = kAudioComponentValidationResult_Passed;
-	return noErr;
+	if (!result)
+		return paramErr;
+	*result = kAudioComponentValidationResult_Unknown;
+	return unimpErr;
 }

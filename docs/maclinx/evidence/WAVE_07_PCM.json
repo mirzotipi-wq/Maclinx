@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "kind": "wav_analysis",
+  "measurement_domain": "file_samples",
+  "source": "original shared DSP generated float32 WAV; recreated from dsp_tests.cpp --output",
+  "format": {
+    "encoding": "ieee_float",
+    "bits_per_sample": 32,
+    "channels": 2,
+    "sample_rate_hz": 48000,
+    "frames": 48000,
+    "duration_seconds": 1.0,
+    "data_bytes": 384000,
+    "trailing_bytes_outside_riff": 0
+  },
+  "channels": [
+    {
+      "channel": 0,
+      "finite_samples": 48000,
+      "nonfinite_samples": 0,
+      "nan_samples": 0,
+      "infinite_samples": 0,
+      "zero_samples": 1,
+      "digital_silence": false,
+      "full_scale_samples": 0,
+      "outside_nominal_range_samples": 0,
+      "peak_abs": 0.13508862257003784,
+      "rms": 0.07843682543604709,
+      "dc": -2.737610632013652e-13,
+      "adjacent_finite_pairs": 47999,
+      "max_abs_step": 0.007750242832116783,
+      "max_abs_step_frame": 279,
+      "steps_over_limit": 0
+    },
+    {
+      "channel": 1,
+      "finite_samples": 48000,
+      "nonfinite_samples": 0,
+      "nan_samples": 0,
+      "infinite_samples": 0,
+      "zero_samples": 1,
+      "digital_silence": false,
+      "full_scale_samples": 0,
+      "outside_nominal_range_samples": 0,
+      "peak_abs": 0.09026333689689636,
+      "rms": 0.05240981103937293,
+      "dc": -1.6309292681802993e-12,
+      "adjacent_finite_pairs": 47999,
+      "max_abs_step": 0.005178546998649836,
+      "max_abs_step_frame": 279,
+      "steps_over_limit": 0
+    }
+  ],
+  "interpretation": {
+    "amplitude_units": "normalized_full_scale",
+    "rail_samples_prove_clipping": false,
+    "continuity_limit": 0.1,
+    "hardware_latency_measured": false,
+    "tone_estimator": "least_squares_sine_cosine_dc_and_interpolated_rising_crossings"
+  },
+  "evidence_context": "Linux-native execution of original shared DSP kernels; not Audio Unit guest execution or physical output.",
+  "signal": {
+    "chain": [
+      "sine",
+      "gain",
+      "pan",
+      "delay",
+      "EQ",
+      "compressor"
+    ],
+    "midi_note": 69,
+    "velocity": 100,
+    "note_on_frame": 0,
+    "note_off_frame": 36000
+  },
+  "artifact_sha256": {
+    "portable-originals.f32le": "0aa7058a8f34e484f6959db9ee69527b83115b52f648705963a89de35ed0d99b",
+    "portable-originals.wav": "817fb1905e0dc347848da3628327177b40fe551d8af66b3cd5e3fda605015399"
+  },
+  "source_sha256": {
+    "tests/maclinx/audiounit/OriginalDSP.cpp": "b1b5dc0bf7b914f930969c3300e057b97521e6dd83039e0cbd166d4d8cff55d7",
+    "tests/maclinx/audiounit/OriginalDSP.h": "06b13bf0fb9b867c35251fe6976fdce32a210b4558115e67d52bc7d2b2f6adef",
+    "tests/maclinx/audiounit/dsp_tests.cpp": "253dab7a844956dee9d94881fa5b0ed9d6be6726c45f2a3d8998d1767a7088bd"
+  }
+}

@@ -138,6 +138,76 @@
         "CoreFoundation"
       ],
       "success_marker": "test_hal_rate_follow: OK"
+    },
+    "component-contracts": {
+      "sources": [
+        "tests/maclinx/audiounit/component_contracts.cpp"
+      ],
+      "frameworks": [
+        "AudioToolbox",
+        "CoreFoundation"
+      ],
+      "libraries": [
+        "c++"
+      ],
+      "success_marker": "PASS component-contracts assertions="
+    },
+    "component-current-source": {
+      "sources": [
+        "tests/maclinx/audiounit/component_contracts.cpp",
+        "src/CoreAudio/AudioToolbox/AudioComponentManager.mm",
+        "src/CoreAudio/AudioToolbox/AudioComponent.mm",
+        "src/CoreAudio/AudioToolbox/AUComponent.cpp",
+        "src/CoreAudio/AudioToolbox/MusicDevice.cpp",
+        "src/CoreAudio/AudioToolbox/AudioUnitUtilities.cpp"
+      ],
+      "system_include_dirs": [
+        "src/CoreAudio/include",
+        "src/frameworks/CoreServices/include"
+      ],
+      "frameworks": [
+        "CoreFoundation",
+        "Foundation",
+        "CoreServices",
+        "AudioToolbox",
+        "CoreAudio"
+      ],
+      "libraries": [
+        "c++",
+        "objc"
+      ],
+      "success_marker": "PASS component-contracts assertions="
+    },
+    "original-au-host": {
+      "sources": [
+        "tests/maclinx/audiounit/OriginalDSP.cpp",
+        "tests/maclinx/audiounit/OriginalAU.cpp",
+        "tests/maclinx/audiounit/OriginalAUHost.cpp",
+        "tests/maclinx/audiounit/plugin_host.cpp"
+      ],
+      "frameworks": [
+        "AudioToolbox",
+        "CoreAudio",
+        "CoreFoundation"
+      ],
+      "libraries": [
+        "c++"
+      ],
+      "success_marker": "PASS original-au-host"
+    },
+    "coremidi-contracts": {
+      "sources": [
+        "tests/maclinx/coremidi/midi_contracts.cpp",
+        "tests/maclinx/coremidi/abi_layout.c"
+      ],
+      "frameworks": [
+        "CoreMIDI",
+        "CoreFoundation"
+      ],
+      "libraries": [
+        "c++"
+      ],
+      "success_marker": "PASS coremidi.contracts checks="
     }
   }
 }

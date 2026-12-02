@@ -428,25 +428,26 @@ void AUListenerBase::flush()
 
 void AUListenersForgetUnit(AudioUnit unit)
 {
-	std::vector<PropertyHook*> hooks;
+	// Disposal must not allocate after the manager has detached the unit.
+	// Remove one plain bookkeeping entry at a time and release its hook after
+	// unlocking; no plugin callback or foreign destructor runs under this lock.
+	for (;;)
 	{
-		std::lock_guard<std::mutex> guard(registryLock());
-		auto& regs = registrations();
-		for (auto it = regs.begin(); it != regs.end(); )
+		PropertyHook* hook;
 		{
-			if (it->event.mArgument.mParameter.mAudioUnit == unit)
-			{
-				if (PropertyHook* hook = detachHook(*it))
-					hooks.push_back(hook);
-				it = regs.erase(it);
-			}
-			else
-				++it;
+			std::lock_guard<std::mutex> guard(registryLock());
+			auto& regs = registrations();
+			auto it = std::find_if(regs.begin(), regs.end(), [&](const Registration& registration) {
+				return registration.event.mArgument.mParameter.mAudioUnit == unit;
+			});
+			if (it == regs.end())
+				break;
+			hook = detachHook(*it);
+			regs.erase(it);
 		}
-	}
-	// The unit is going away, so its listener list is never consulted again
-	for (PropertyHook* hook : hooks)
+		// The unit is going away; do not dispatch a selector into its listener list.
 		delete hook;
+	}
 }
 
 extern "C" {

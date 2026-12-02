@@ -38,6 +38,13 @@ private:
 
 	static CFBundleRef bundleFromPath(const char* path);
 
+	struct LoadedFactory
+	{
+		CFBundleRef bundle = nullptr;
+		AudioComponentFactoryFunction factory = nullptr;
+		~LoadedFactory();
+	};
+
 	struct RegisteredComponent
 	{
 		AudioComponent id;
@@ -47,24 +54,24 @@ private:
 		AudioComponentFactoryFunction factory;
 		AudioComponentFlags flags = 0;
 
-		CFBundleRef loadedBundle = nullptr;
+		std::weak_ptr<LoadedFactory> loadedFactory;
 		std::string bundlePath, entryPointName;
 
-		int instances = 0;
 	};
 	
 	RegisteredComponent* getById(AudioComponent component);
 	static void orderMatches(std::vector<const RegisteredComponent*>& matches);
 public:
 	static AudioComponentManager* instance();
+	static bool copyUTF8String(CFStringRef string, std::string& out);
 	// Returns true if it looks like an instance managed by this class.
 	// False means it is probably managed by the Carbon Component Manager.
 	static bool isOurInstance(AudioComponentInstance instance);
 	static bool isOurInstance(AudioComponent component);
 
-	AudioComponent registerComponent(const AudioComponentDescription* desc, const char* name,
+	AudioComponent registerComponent(const AudioComponentDescription* desc, const std::string& name,
 		uint32_t version, AudioComponentFactoryFunction factory);
-	AudioComponent registerComponent(const AudioComponentDescription* desc, const char* name,
+	AudioComponent registerComponent(const AudioComponentDescription* desc, const std::string& name,
 		uint32_t version, const char* bundlePath, const char* entryPointName, AudioComponentFlags flags);
 
 	OSStatus instantiate(AudioComponent c, AudioComponentInstance* out);
@@ -75,7 +82,7 @@ public:
 	std::vector<AudioComponent> findMatching(const AudioComponentDescription* cd);
 
 	OSStatus getDescription(AudioComponent c, AudioComponentDescription* out);
-	OSStatus getName(AudioComponent c, const char** name);
+	OSStatus getName(AudioComponent c, std::string* name);
 	OSStatus getVersion(AudioComponent c, uint32_t* version);
 
 	AudioComponent getComponent(AudioComponentInstance instance);
@@ -83,17 +90,19 @@ private:
 
 	std::unordered_map<AudioComponent, RegisteredComponent> m_components;
 	uint32_t m_nextComponentId = 0x4000 | 0x80000000;
-	std::recursive_mutex m_componentsMutex;
+	// Neither plugin code nor bundle release may run while this lock is held.
+	std::mutex m_mutex;
 
 	struct ComponentInstanceData
 	{
 		AudioComponent component;
 		AudioComponentPlugInInterface* object;
+		std::shared_ptr<LoadedFactory> loadedFactory;
+		bool opening = true;
 	};
 
 	std::unordered_map<AudioComponentInstance, ComponentInstanceData> m_componentInstances;
 	uint32_t m_nextComponentInstanceId = 0x1000 | 0x80000000;
-	std::recursive_mutex m_componentInstancesMutex;
 };
 
 #endif

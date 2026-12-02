@@ -155,25 +155,25 @@ AudioUnitRender(AudioUnit inUnit,
 }
 
 OSStatus
-AudioUnitProcess (AudioUnit inUnit,
-         AudioUnitRenderActionFlags * _Nullable ioActionFlags,
-         const AudioTimeStamp * inTimeStamp,
-         UInt32 inNumberFrames,
-         AudioBufferList * ioData)
+AudioUnitProcess (AudioUnit /*inUnit*/,
+         AudioUnitRenderActionFlags * _Nullable /*ioActionFlags*/,
+         const AudioTimeStamp * /*inTimeStamp*/,
+         UInt32 /*inNumberFrames*/,
+         AudioBufferList * /*ioData*/)
 {
     // TODO
     return unimpErr;
 }
 
 OSStatus
-AudioUnitProcessMultiple(AudioUnit inUnit,
-         AudioUnitRenderActionFlags * _Nullable ioActionFlags,
-         const AudioTimeStamp * inTimeStamp,
-         UInt32 inNumberFrames,
-         UInt32 inNumberInputBufferLists,
-         const AudioBufferList * _Nonnull * _Nonnull inInputBufferLists,
-         UInt32 inNumberOutputBufferLists,
-         AudioBufferList * _Nonnull * _Nonnull ioOutputBufferLists)
+AudioUnitProcessMultiple(AudioUnit /*inUnit*/,
+         AudioUnitRenderActionFlags * _Nullable /*ioActionFlags*/,
+         const AudioTimeStamp * /*inTimeStamp*/,
+         UInt32 /*inNumberFrames*/,
+         UInt32 /*inNumberInputBufferLists*/,
+         const AudioBufferList * _Nonnull * _Nonnull /*inInputBufferLists*/,
+         UInt32 /*inNumberOutputBufferLists*/,
+         AudioBufferList * _Nonnull * _Nonnull /*ioOutputBufferLists*/)
 {
     // TODO
     return unimpErr;
@@ -188,14 +188,14 @@ AudioUnitReset(AudioUnit inUnit,
 }
 
 OSStatus
-AudioUnitExtensionSetComponentList(CFStringRef extensionIdentifier, _Nullable CFArrayRef audioComponentInfo)
+AudioUnitExtensionSetComponentList(CFStringRef /*extensionIdentifier*/, _Nullable CFArrayRef /*audioComponentInfo*/)
 {
     // TODO
     return unimpErr;
 }
 
 _Nullable CFArrayRef
-AudioUnitExtensionCopyComponentList(CFStringRef extensionIdentifier)
+AudioUnitExtensionCopyComponentList(CFStringRef /*extensionIdentifier*/)
 {
     // TODO
     return nullptr;

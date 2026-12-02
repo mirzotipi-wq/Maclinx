@@ -648,87 +648,107 @@
       "id": "WP061",
       "wave": 7,
       "title": "MusicDevice selector dispatch",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Four MusicDevice entry points now forward documented selectors with typed arguments/results; guest sentinel probe compiles/links."
     },
     {
       "id": "WP062",
       "wave": 7,
       "title": "Synthetic Audio Unit factory and host",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Six original in-process AUv2 factories and reusable public API host compile/link against current frameworks; no guest invocation."
     },
     {
       "id": "WP063",
       "wave": 7,
       "title": "Component lifecycle and failure contracts",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Manager ownership, reentrant factory/Open/Close, failure rollback and allocation-free listener disposal repaired; original guest contracts prepared."
     },
     {
       "id": "WP064",
       "wave": 7,
       "title": "Original instrument and effect kernels",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-native-kernels",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Six shared original DSP kernels pass 105562 numerical/state/event/partition checks normally and under ASan/UBSan."
     },
     {
       "id": "WP065",
       "wave": 7,
       "title": "Offline PCM render validation",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-native-pcm-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "One-second 48kHz stereo shared-kernel PCM generated and independently analyzed; AU-rendered PCM remains unexecuted."
     },
     {
       "id": "WP066",
       "wave": 7,
       "title": "MIDI packet ABI and packet builders",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-abi-compiled",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Selected public MIDI1 signatures and packet layout implemented; bounded/unaligned builders pass host tests and real Darwin C/C++ ABI compilation."
     },
     {
       "id": "WP067",
       "wave": 7,
       "title": "MIDI endpoint/client service contracts",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Actual bounded CoreMIDI client/port/endpoint router passes native tests; full current framework and public guest probe link."
     },
     {
       "id": "WP068",
       "wave": 7,
       "title": "Virtual routing and timestamp probes",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Async copied-packet delivery, preserved incoming timestamps, disposal/draining, self-removal and queue-cap contracts pass; future send scheduling unsupported."
     },
     {
       "id": "WP069",
       "wave": 7,
       "title": "Linux MIDI backend integration boundary",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "blocked-source-and-environment",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Hardware ALSA/PipeWire and interprocess MIDI transport not implemented; environment also lacks /dev/snd. Exact boundary documented."
     },
     {
       "id": "WP070",
       "wave": 7,
       "title": "Audio/MIDI pipeline integration evidence",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_07.md"
+      ],
+      "outcome": "Current audio/MIDI frameworks, public AU host and former AudioQueue-blocked rate probe link; guest execution and captured backend output remain blocked."
     },
     {
       "id": "WP071",
       "wave": 8,
       "title": "Display-link documented lifecycle errors",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -736,7 +756,7 @@
       "id": "WP072",
       "wave": 8,
       "title": "Display-link callback/state regression",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -744,7 +764,7 @@
       "id": "WP073",
       "wave": 8,
       "title": "CPU bitmap/waveform workload",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -752,7 +772,7 @@
       "id": "WP074",
       "wave": 8,
       "title": "Layer/scrolling/control workload",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -760,7 +780,7 @@
       "id": "WP075",
       "wave": 8,
       "title": "CoreVideo buffer ownership contract",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -768,7 +788,7 @@
       "id": "WP076",
       "wave": 8,
       "title": "CoreMedia image matching contract",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -776,7 +796,7 @@
       "id": "WP077",
       "wave": 8,
       "title": "GPU backend availability reporting",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -784,7 +804,7 @@
       "id": "WP078",
       "wave": 8,
       "title": "High-DPI/display probe coverage",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -792,7 +812,7 @@
       "id": "WP079",
       "wave": 8,
       "title": "Graphics regression integration",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -800,7 +820,7 @@
       "id": "WP080",
       "wave": 8,
       "title": "Graphics correctness and performance limits",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },

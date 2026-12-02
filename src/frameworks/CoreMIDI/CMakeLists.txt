@@ -12,6 +12,8 @@ generate_sdk_framework(CoreMIDI
     HEADER "include/CoreMIDI"
 )
 
+set_property(SOURCE src/MIDI1.cpp APPEND PROPERTY COMPILE_OPTIONS -std=c++17 -fblocks)
+
 add_framework(CoreMIDI
     FAT
     CURRENT_VERSION
@@ -19,6 +21,7 @@ add_framework(CoreMIDI
 
     SOURCES
         src/CoreMIDI.m
+        src/MIDI1.cpp
         src/MIDICIProfile.m
         src/MIDICIProfileState.m
         src/MIDICISession.m
@@ -31,5 +34,7 @@ add_framework(CoreMIDI
     DEPENDENCIES
         system
         objc
+        cxx
+        CoreFoundation
         Foundation
 )

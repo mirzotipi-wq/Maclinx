@@ -373,6 +373,11 @@
           "kind": "source-inspection",
           "path": "src/CoreAudio/CoreAudio/AudioHardware.cpp",
           "detail": "Wave 01 scoped source review: Devices, properties, default selection and streams. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_06_BUILD.json",
+          "detail": "All 19 default current CoreAudio sources compiled and linked with identified older-release dependencies; no guest execution."
         }
       ],
       "existing_tests": [
@@ -397,7 +402,15 @@
         "regression_risk": 4,
         "complexity": 4
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD command arrays in WAVE_06_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_06.md",
+          "scope": "Current default CoreAudio source; older libSystem/libc++/Pulse/CF/Foundation link inputs"
+        }
+      ]
     },
     {
       "id": "audio.listeners",
@@ -409,27 +422,51 @@
           "kind": "source-inspection",
           "path": "src/CoreAudio/CoreAudio/AudioHardwareListenerRegistry.cpp",
           "detail": "Wave 01 scoped source review: Property listener lifetime and reentrancy. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_06_BUILD.json",
+          "detail": "All 19 default current CoreAudio sources compiled and linked with identified older-release dependencies; no guest execution."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "src/CoreAudio/CoreAudio/tests/AudioHardwareListenerRegistryTest.cpp",
+        "src/CoreAudio/CoreAudio/tests/AudioHardwareListenerAllocationTest.cpp"
+      ],
       "missing_tests": [
-        "Listener removal racing with delivery"
+        "Block/function adapter behavior inside a running guest under concurrent delivery/removal",
+        "Full device teardown/hotplug lifetime"
       ],
       "dependencies": [
         "audio.hal"
       ],
       "estimated_complexity": "large",
       "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
-      "strategy": "Pin remove-versus-delivery ownership with deterministic concurrency tests.",
+      "strategy": "Execute the current registry/wrapper regressions in a matching guest; retain allocation-free retirement and snapshot-owned contexts.",
       "priority": {
         "audio_importance": 5,
         "startup_importance": 3,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 5,
         "regression_risk": 4,
         "complexity": 4
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD command arrays in WAVE_06_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_06.md",
+          "scope": "Current default CoreAudio source; older libSystem/libc++/Pulse/CF/Foundation link inputs"
+        },
+        {
+          "state": "behavior-validated",
+          "context": "linux-host",
+          "command": "ctest --test-dir BUILD -R audio_listener --output-on-failure",
+          "evidence": "docs/maclinx/waves/WAVE_06.md",
+          "scope": "Actual portable registry: snapshot lifetime, self-removal, destructor reentry and allocation-failure removal; not live HAL"
+        }
+      ]
     },
     {
       "id": "audio.pulse",
@@ -441,10 +478,17 @@
           "kind": "source-inspection",
           "path": "src/CoreAudio/CoreAudio/pulse/AudioHardwareImplPA.cpp",
           "detail": "Wave 01 scoped source review: PulseAudio backend and pipewire-pulse interoperability. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_06_BUILD.json",
+          "detail": "All 19 default current CoreAudio sources compiled and linked with identified older-release dependencies; no guest execution."
         }
       ],
       "existing_tests": [
-        "tests/coreaudio/test_hal_transport.c"
+        "tests/coreaudio/test_hal_transport.c",
+        "src/CoreAudio/CoreAudio/pulse/tests/PAPCMTest.cpp",
+        "src/CoreAudio/CoreAudio/pulse/tests/PAStreamStartTest.cpp"
       ],
       "missing_tests": [
         "Actual captured output, full-duplex and device loss"
@@ -454,16 +498,31 @@
       ],
       "estimated_complexity": "large",
       "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
-      "strategy": "Use existing Pulse path; reject invalid formats and propagate stream failures.",
+      "strategy": "Run accepted/failing stream startup, capture/output and cancellation on isolated PulseAudio and pipewire-pulse sessions.",
       "priority": {
         "audio_importance": 5,
         "startup_importance": 4,
         "documentation": 4,
-        "test_readiness": 3,
+        "test_readiness": 4,
         "regression_risk": 4,
         "complexity": 4
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD command arrays in WAVE_06_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_06.md",
+          "scope": "Current default CoreAudio source; older libSystem/libc++/Pulse/CF/Foundation link inputs"
+        },
+        {
+          "state": "behavior-validated",
+          "context": "linux-host",
+          "command": "ctest --test-dir BUILD -R \"audio_PAPCM|audio_PAStreamStart\"",
+          "evidence": "docs/maclinx/evidence/WAVE_06_AUDIO.md",
+          "scope": "Byte conversion, bounded copying and readiness token only; not server acceptance, negotiation or output"
+        }
+      ]
     },
     {
       "id": "audio.pipewire",
@@ -475,9 +534,16 @@
           "kind": "source-inspection",
           "path": "cmake/PipeWire.cmake",
           "detail": "Wave 01 scoped source review: Native PipeWire backend. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_06_DSP.md",
+          "detail": "Five current PipeWire translation units compile strictly; portable helpers pass normal and ASan/UBSan. No full PW framework link/server execution."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "src/CoreAudio/CoreAudio/pipewire/tests/PWContractsTest.cpp"
+      ],
       "missing_tests": [
         "Native PipeWire device/format/clock and runtime server validation"
       ],
@@ -486,16 +552,31 @@
       ],
       "estimated_complexity": "subsystem",
       "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
-      "strategy": "Keep explicit opt-in until device configuration, clock units and stop lifecycle are repaired.",
+      "strategy": "Keep experimental/off by default; validate current format, software-clock and stop/pump changes against a live native bridge.",
       "priority": {
         "audio_importance": 5,
         "startup_importance": 2,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 4,
         "regression_risk": 5,
         "complexity": 5
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "compiles",
+          "context": "macho-compile",
+          "command": "Recorded strict Darwin Clang command arrays in Wave06 PW evidence",
+          "evidence": "docs/maclinx/evidence/WAVE_06_DSP.md",
+          "scope": "Five changed backend translation units"
+        },
+        {
+          "state": "behavior-validated",
+          "context": "linux-host",
+          "command": "ctest --test-dir BUILD -R audio_PWContracts",
+          "evidence": "docs/maclinx/evidence/WAVE_06_DSP.md",
+          "scope": "Actual private format/geometry/progress/ownership/render helpers; not HAL pump or physical clock"
+        }
+      ]
     },
     {
       "id": "audio.pcm",
@@ -507,6 +588,11 @@
           "kind": "source-inspection",
           "path": "src/CoreAudio/AudioToolbox/PCMConverter.cpp",
           "detail": "Wave 01 scoped source review: PCM conversion and sample-rate conversion. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
+          "detail": "All 32 current AudioToolbox translation units compile and framework links with current CoreAudio/native bridges plus identified older lower dependencies. No guest behavior inferred."
         }
       ],
       "existing_tests": [],
@@ -527,7 +613,15 @@
         "regression_risk": 3,
         "complexity": 3
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD arrays in WAVE_07_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_07.md",
+          "scope": "Current AudioToolbox frontend and native FFmpeg bridge linkage; separate codec components and guest behavior unqualified"
+        }
+      ]
     },
     {
       "id": "audio.files",
@@ -539,6 +633,11 @@
           "kind": "source-inspection",
           "path": "src/CoreAudio/AFAVFormatComponent",
           "detail": "Wave 01 scoped source review: Audio files and extended files. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
+          "detail": "All 32 current AudioToolbox translation units compile and framework links with current CoreAudio/native bridges plus identified older lower dependencies. No guest behavior inferred."
         }
       ],
       "existing_tests": [
@@ -561,7 +660,15 @@
         "regression_risk": 3,
         "complexity": 3
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD arrays in WAVE_07_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_07.md",
+          "scope": "Current AudioToolbox frontend and native FFmpeg bridge linkage; separate codec components and guest behavior unqualified"
+        }
+      ]
     },
     {
       "id": "audio.queues",
@@ -573,11 +680,19 @@
           "kind": "source-inspection",
           "path": "src/CoreAudio/AudioToolbox",
           "detail": "Wave 01 scoped source review: Input/output queues and scheduling. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
+          "detail": "All 32 current AudioToolbox translation units compile and framework links with current CoreAudio/native bridges plus identified older lower dependencies. No guest behavior inferred."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/coreaudio/test_hal_rate_follow.c",
+        "tests/coreaudio/test_hal_rate_follow.sh"
+      ],
       "missing_tests": [
-        "Guest queue input/output and callback ordering"
+        "Execute queue lifecycle/drain/captured-PCM tests in matching guest with sound server"
       ],
       "dependencies": [
         "audio.pcm",
@@ -590,11 +705,19 @@
         "audio_importance": 5,
         "startup_importance": 3,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 3,
         "regression_risk": 4,
         "complexity": 4
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD arrays in WAVE_07_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_07.md",
+          "scope": "Current AudioToolbox frontend and native FFmpeg bridge linkage; separate codec components and guest behavior unqualified"
+        }
+      ]
     },
     {
       "id": "audio.au",
@@ -606,11 +729,26 @@
           "kind": "source-inspection",
           "path": "src/CoreAudio/AudioToolbox/AudioComponentManager.mm",
           "detail": "Wave 01 scoped source review: Component discovery, instantiation and render dispatch. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
+          "detail": "All 32 current AudioToolbox translation units compile and framework links with current CoreAudio/native bridges plus identified older lower dependencies. No guest behavior inferred."
+        },
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/AudioToolbox/AudioComponentManager.mm",
+          "detail": "Wave 07 fixes ownership, callbacks outside registry lock, failed Open rollback, enumeration, Unicode names and typed managed dispatch."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/maclinx/audiounit/component_contracts.cpp",
+        "tests/maclinx/audiounit/plugin_host.cpp"
+      ],
       "missing_tests": [
-        "Guest synthetic component lifecycle, property/parameter/render paths"
+        "Execute linked guest lifecycle/render probes",
+        "Filesystem plugin discovery and concurrent active-selector disposal qualification",
+        "Legacy Carbon Float32 packing and pre-render notification scheduling"
       ],
       "dependencies": [
         "audio.pcm",
@@ -618,30 +756,51 @@
       ],
       "estimated_complexity": "moderate",
       "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
-      "strategy": "Fix registry ownership/lock ordering and validate independent plugin dispatch.",
+      "strategy": "Execute current-source AUv2 probes in a matching guest; preserve explicit legacy and realtime limitations.",
       "priority": {
         "audio_importance": 5,
         "startup_importance": 4,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 4,
         "regression_risk": 4,
         "complexity": 3
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD arrays in WAVE_07_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_07.md",
+          "scope": "Current AudioToolbox frontend and native FFmpeg bridge linkage; separate codec components and guest behavior unqualified"
+        }
+      ]
     },
     {
       "id": "audio.musicdevice",
       "framework": "AudioToolbox",
       "subsystem": "MusicDevice MIDI and instrument event dispatch",
-      "status": "stubbed",
+      "status": "links",
       "evidence": [
         {
           "kind": "source-inspection",
           "path": "src/CoreAudio/AudioToolbox/MusicDevice.cpp",
           "detail": "Wave 01 scoped source review: MusicDevice MIDI and instrument event dispatch. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
+          "detail": "All 32 current AudioToolbox translation units compile and framework links with current CoreAudio/native bridges plus identified older lower dependencies. No guest behavior inferred."
+        },
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/AudioToolbox/MusicDevice.cpp",
+          "detail": "All four existing MusicDevice stubs now forward typed documented selectors. Guest sentinel and original-instrument assertions are compiled/linked, not executed."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/maclinx/audiounit/component_contracts.cpp",
+        "tests/maclinx/audiounit/plugin_host.cpp"
+      ],
       "missing_tests": [
         "MIDI-to-instrument-to-PCM guest integration"
       ],
@@ -650,16 +809,24 @@
       ],
       "estimated_complexity": "bounded",
       "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
-      "strategy": "Route documented selectors through existing AU component dispatch with sentinel plugin tests.",
+      "strategy": "Run typed argument/result sentinel and MIDI-to-original-instrument guest probes; native DSP output is separate evidence.",
       "priority": {
         "audio_importance": 5,
         "startup_importance": 2,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 4,
         "regression_risk": 3,
         "complexity": 2
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD arrays in WAVE_07_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_07.md",
+          "scope": "Current AudioToolbox frontend and native FFmpeg bridge linkage; separate codec components and guest behavior unqualified"
+        }
+      ]
     },
     {
       "id": "audio.graph",
@@ -671,6 +838,11 @@
           "kind": "source-inspection",
           "path": "src/CoreAudio/AudioToolbox/AUGraph.cpp",
           "detail": "Wave 01 scoped source review: Audio processing graph and bus formats. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
+          "detail": "All 32 current AudioToolbox translation units compile and framework links with current CoreAudio/native bridges plus identified older lower dependencies. No guest behavior inferred."
         }
       ],
       "existing_tests": [],
@@ -691,23 +863,51 @@
         "regression_risk": 4,
         "complexity": 3
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "Recorded Clang/LLD arrays in WAVE_07_BUILD.json",
+          "evidence": "docs/maclinx/waves/WAVE_07.md",
+          "scope": "Current AudioToolbox frontend and native FFmpeg bridge linkage; separate codec components and guest behavior unqualified"
+        }
+      ]
     },
     {
       "id": "midi.services",
       "framework": "CoreMIDI",
       "subsystem": "MIDI 1 clients, ports and virtual endpoints",
-      "status": "stubbed",
+      "status": "partially-implemented",
       "evidence": [
         {
           "kind": "source-inspection",
           "path": "src/frameworks/CoreMIDI/src/CoreMIDI.m",
           "detail": "Wave 01 scoped source review: MIDI 1 clients, ports and virtual endpoints. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/CoreMIDI/src/MIDI1.cpp",
+          "detail": "Original bounded process-local MIDI 1 packet/client/port/endpoint implementation with receive worker, copied packets, disposal and callback draining."
+        },
+        {
+          "kind": "test",
+          "path": "tests/maclinx/coremidi/midi_contracts.cpp",
+          "detail": "3,520 checks pass normally and with ASan/UBSan against the actual router; Linux CF string adapter only. Darwin C/C++ ABI checks compile separately."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
+          "detail": "Complete current CoreMIDI framework and public probe compile/link; no guest execution."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/maclinx/coremidi/midi_contracts.cpp",
+        "tests/maclinx/coremidi/abi_layout.c"
+      ],
       "missing_tests": [
-        "Client/endpoint ownership, packet delivery and disposal"
+        "Guest callback/thread and CoreFoundation ownership assertions",
+        "Creator-runloop notifications and future-time scheduling",
+        "System-wide cross-process service and native hardware transport"
       ],
       "dependencies": [
         "foundation.cf",
@@ -715,16 +915,31 @@
       ],
       "estimated_complexity": "moderate",
       "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
-      "strategy": "Replace selected generic stubs with documented ABI and original virtual routing tests.",
+      "strategy": "Run current-framework guest probe, then add creator-runloop notifications and a native transport without bypassing packet/endpoint semantics.",
       "priority": {
         "audio_importance": 5,
         "startup_importance": 2,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 4,
         "regression_risk": 3,
         "complexity": 3
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "behavior-validated",
+          "context": "linux-host",
+          "command": "ctest --test-dir BUILD -R coremidi_local --output-on-failure",
+          "evidence": "docs/maclinx/waves/WAVE_07.md",
+          "scope": "Actual production packet/router code with test-only CF string storage, no guest framework execution"
+        },
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "guest.py --probe coremidi-contracts --guest-root IDENTIFIED_ROOT --link",
+          "evidence": "docs/maclinx/evidence/WAVE_07_BUILD.json",
+          "scope": "Current complete CoreMIDI plus older System/CF/Foundation/objc dependencies"
+        }
+      ]
     },
     {
       "id": "midi.linux",
@@ -736,6 +951,11 @@
           "kind": "source-inspection",
           "path": "src/frameworks/CoreMIDI/CMakeLists.txt",
           "detail": "Wave 01 scoped source review: Linux hardware MIDI transport. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "documentation",
+          "path": "docs/maclinx/waves/WAVE_07.md",
+          "detail": "Process-local routing now exists, but ALSA/PipeWire hardware MIDI and interprocess service remain absent; /dev/snd is unavailable in this environment."
         }
       ],
       "existing_tests": [],

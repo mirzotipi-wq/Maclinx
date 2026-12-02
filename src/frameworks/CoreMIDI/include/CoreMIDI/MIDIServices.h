@@ -1,7 +1,11 @@
 #ifndef __MIDIServices_h__
 #define __MIDIServices_h__
 
-#include <CoreFoundation/CoreFoundation.h>
+#include <CoreMIDI/MIDI1.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Identification */
 extern const CFStringRef kMIDIPropertyName                        API_AVAILABLE(macos(10.0));
@@ -82,5 +86,9 @@ extern const CFStringRef kMIDIPropertyTransmitsNotes              API_AVAILABLE(
 /* Program Changes */
 extern const CFStringRef kMIDIPropertyReceivesProgramChanges      API_AVAILABLE(macos(10.2));
 extern const CFStringRef kMIDIPropertyTransmitsProgramChanges     API_AVAILABLE(macos(10.2));
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif // __MIDIServices_h__

@@ -29,24 +29,6 @@ static void initme(void) {
     verbose = getenv("STUB_VERBOSE") != NULL;
 }
 
-void* MIDIClientCreate(void)
-{
-    if (verbose) puts("STUB: MIDIClientCreate called");
-    return NULL;
-}
-
-void* MIDIClientCreateWithBlock(void)
-{
-    if (verbose) puts("STUB: MIDIClientCreateWithBlock called");
-    return NULL;
-}
-
-void* MIDIClientDispose(void)
-{
-    if (verbose) puts("STUB: MIDIClientDispose called");
-    return NULL;
-}
-
 void* MIDIConfigCheckVirginState(void)
 {
     if (verbose) puts("STUB: MIDIConfigCheckVirginState called");
@@ -98,18 +80,6 @@ void* MIDIConfigNew(void)
 void* MIDIConfigRename(void)
 {
     if (verbose) puts("STUB: MIDIConfigRename called");
-    return NULL;
-}
-
-void* MIDIDestinationCreate(void)
-{
-    if (verbose) puts("STUB: MIDIDestinationCreate called");
-    return NULL;
-}
-
-void* MIDIDestinationCreateWithBlock(void)
-{
-    if (verbose) puts("STUB: MIDIDestinationCreateWithBlock called");
     return NULL;
 }
 
@@ -197,30 +167,6 @@ void* MIDIDriverEnableMonitoring(void)
     return NULL;
 }
 
-void* MIDIEndpointDispose(void)
-{
-    if (verbose) puts("STUB: MIDIEndpointDispose called");
-    return NULL;
-}
-
-void* MIDIEndpointGetEntity(void)
-{
-    if (verbose) puts("STUB: MIDIEndpointGetEntity called");
-    return NULL;
-}
-
-void* MIDIEndpointGetRefCons(void)
-{
-    if (verbose) puts("STUB: MIDIEndpointGetRefCons called");
-    return NULL;
-}
-
-void* MIDIEndpointSetRefCons(void)
-{
-    if (verbose) puts("STUB: MIDIEndpointSetRefCons called");
-    return NULL;
-}
-
 void* MIDIEntityAddOrRemoveEndpoints(void)
 {
     if (verbose) puts("STUB: MIDIEntityAddOrRemoveEndpoints called");
@@ -263,27 +209,9 @@ void* MIDIExternalDeviceCreate(void)
     return NULL;
 }
 
-void* MIDIFlushOutput(void)
-{
-    if (verbose) puts("STUB: MIDIFlushOutput called");
-    return NULL;
-}
-
 void* MIDIGet32BitOnlyDrivers(void)
 {
     if (verbose) puts("STUB: MIDIGet32BitOnlyDrivers called");
-    return NULL;
-}
-
-void* MIDIGetDestination(void)
-{
-    if (verbose) puts("STUB: MIDIGetDestination called");
-    return NULL;
-}
-
-void* MIDIGetDevice(void)
-{
-    if (verbose) puts("STUB: MIDIGetDevice called");
     return NULL;
 }
 
@@ -299,36 +227,6 @@ void* MIDIGetDriverIORunLoop(void)
     return NULL;
 }
 
-void* MIDIGetExternalDevice(void)
-{
-    if (verbose) puts("STUB: MIDIGetExternalDevice called");
-    return NULL;
-}
-
-void* MIDIGetNumberOfDestinations(void)
-{
-    if (verbose) puts("STUB: MIDIGetNumberOfDestinations called");
-    return NULL;
-}
-
-void* MIDIGetNumberOfDevices(void)
-{
-    if (verbose) puts("STUB: MIDIGetNumberOfDevices called");
-    return NULL;
-}
-
-void* MIDIGetNumberOfExternalDevices(void)
-{
-    if (verbose) puts("STUB: MIDIGetNumberOfExternalDevices called");
-    return NULL;
-}
-
-void* MIDIGetNumberOfSources(void)
-{
-    if (verbose) puts("STUB: MIDIGetNumberOfSources called");
-    return NULL;
-}
-
 void* MIDIGetSerialPortDrivers(void)
 {
     if (verbose) puts("STUB: MIDIGetSerialPortDrivers called");
@@ -338,24 +236,6 @@ void* MIDIGetSerialPortDrivers(void)
 void* MIDIGetSerialPortOwner(void)
 {
     if (verbose) puts("STUB: MIDIGetSerialPortOwner called");
-    return NULL;
-}
-
-void* MIDIGetSource(void)
-{
-    if (verbose) puts("STUB: MIDIGetSource called");
-    return NULL;
-}
-
-void* MIDIInputPortCreate(void)
-{
-    if (verbose) puts("STUB: MIDIInputPortCreate called");
-    return NULL;
-}
-
-void* MIDIInputPortCreateWithBlock(void)
-{
-    if (verbose) puts("STUB: MIDIInputPortCreateWithBlock called");
     return NULL;
 }
 
@@ -377,21 +257,9 @@ void* MIDIObjectGetDictionaryProperty(void)
     return NULL;
 }
 
-void* MIDIObjectGetIntegerProperty(void)
-{
-    if (verbose) puts("STUB: MIDIObjectGetIntegerProperty called");
-    return NULL;
-}
-
 void* MIDIObjectGetProperties(void)
 {
     if (verbose) puts("STUB: MIDIObjectGetProperties called");
-    return NULL;
-}
-
-void* MIDIObjectGetStringProperty(void)
-{
-    if (verbose) puts("STUB: MIDIObjectGetStringProperty called");
     return NULL;
 }
 
@@ -410,78 +278,6 @@ void* MIDIObjectSetDataProperty(void)
 void* MIDIObjectSetDictionaryProperty(void)
 {
     if (verbose) puts("STUB: MIDIObjectSetDictionaryProperty called");
-    return NULL;
-}
-
-void* MIDIObjectSetIntegerProperty(void)
-{
-    if (verbose) puts("STUB: MIDIObjectSetIntegerProperty called");
-    return NULL;
-}
-
-void* MIDIObjectSetStringProperty(void)
-{
-    if (verbose) puts("STUB: MIDIObjectSetStringProperty called");
-    return NULL;
-}
-
-void* MIDIOutputPortCreate(void)
-{
-    if (verbose) puts("STUB: MIDIOutputPortCreate called");
-    return NULL;
-}
-
-void* MIDIPacketListAdd(void)
-{
-    if (verbose) puts("STUB: MIDIPacketListAdd called");
-    return NULL;
-}
-
-void* MIDIPacketListInit(void)
-{
-    if (verbose) puts("STUB: MIDIPacketListInit called");
-    return NULL;
-}
-
-void* MIDIPortConnectSource(void)
-{
-    if (verbose) puts("STUB: MIDIPortConnectSource called");
-    return NULL;
-}
-
-void* MIDIPortDisconnectSource(void)
-{
-    if (verbose) puts("STUB: MIDIPortDisconnectSource called");
-    return NULL;
-}
-
-void* MIDIPortDispose(void)
-{
-    if (verbose) puts("STUB: MIDIPortDispose called");
-    return NULL;
-}
-
-void* MIDIReceived(void)
-{
-    if (verbose) puts("STUB: MIDIReceived called");
-    return NULL;
-}
-
-void* MIDIRestart(void)
-{
-    if (verbose) puts("STUB: MIDIRestart called");
-    return NULL;
-}
-
-void* MIDISend(void)
-{
-    if (verbose) puts("STUB: MIDISend called");
-    return NULL;
-}
-
-void* MIDISendSysex(void)
-{
-    if (verbose) puts("STUB: MIDISendSysex called");
     return NULL;
 }
 
@@ -566,12 +362,6 @@ void* MIDISetupRemoveExternalDevice(void)
 void* MIDISetupToData(void)
 {
     if (verbose) puts("STUB: MIDISetupToData called");
-    return NULL;
-}
-
-void* MIDISourceCreate(void)
-{
-    if (verbose) puts("STUB: MIDISourceCreate called");
     return NULL;
 }
 

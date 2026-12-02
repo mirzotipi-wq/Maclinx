@@ -112,6 +112,8 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
             command += ["-iframework", str(framework)]
         for include in probe.get("include_dirs", []):
             command += ["-I", str(ROOT / include)]
+        for include in probe.get("system_include_dirs", []):
+            command += ["-isystem", str(ROOT / include)]
         command += probe.get("cflags", []) + ["-c", str(path), "-o", str(obj)]
         if run_stage(report, "compile-" + str(index), command, output)["status"] != "passed":
             return finish()

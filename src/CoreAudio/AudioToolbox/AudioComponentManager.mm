@@ -19,6 +19,9 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include "AudioComponentManager.h"
 #include <algorithm>
 #include <cstdlib>
+#include <new>
+#include <limits>
+#include "AudioUnitUtilitiesInternal.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <CarbonCore/MacErrors.h>
 
@@ -31,6 +34,7 @@ void AudioComponentManager::discoverComponents()
 {
 	discoverComponents("/System/Library/Components");
 	discoverComponents("/Library/Components");
+	discoverComponents("/Library/Audio/Plug-Ins/Components");
 
 	const char* home = ::getenv("HOME");
 	if (home != NULL)
@@ -44,26 +48,43 @@ void AudioComponentManager::discoverComponents()
 
 void AudioComponentManager::discoverComponents(const char* dir)
 {
-	CFArrayRef componentBundles;
-	CFURLRef urlDir;
-	CFStringRef strDir;
-
-	strDir = CFStringCreateWithCStringNoCopy(nullptr, dir, kCFStringEncodingUTF8, kCFAllocatorNull);
-	urlDir = CFURLCreateWithFileSystemPath(nullptr, strDir, kCFURLPOSIXPathStyle, true);
+	CFStringRef strDir = CFStringCreateWithCString(nullptr, dir, kCFStringEncodingUTF8);
+	if (!strDir)
+		return;
+	CFURLRef urlDir = CFURLCreateWithFileSystemPath(nullptr, strDir, kCFURLPOSIXPathStyle, true);
 	CFRelease(strDir);
+	if (!urlDir)
+		return;
 
-	componentBundles = CFBundleCreateBundlesFromDirectory(nullptr, urlDir, CFSTR("component"));
-
-	CFRelease(urlDir);
-
-	for (CFIndex i = 0; i < CFArrayGetCount(componentBundles); i++)
+	for (CFStringRef extension : {CFSTR("component"), CFSTR("audiocomp")})
 	{
-		CFBundleRef bundle = (CFBundleRef) CFArrayGetValueAtIndex(componentBundles, i);
-		analyzeComponent(bundle);
-		CFRelease(bundle);
+		CFArrayRef bundles = CFBundleCreateBundlesFromDirectory(nullptr, urlDir, extension);
+		if (!bundles)
+			continue;
+		for (CFIndex i = 0; i < CFArrayGetCount(bundles); ++i)
+			analyzeComponent(static_cast<CFBundleRef>(const_cast<void*>(CFArrayGetValueAtIndex(bundles, i))));
+		// Elements obtained through GetValueAtIndex are borrowed from the array.
+		CFRelease(bundles);
 	}
+	CFRelease(urlDir);
+}
 
-	CFRelease(componentBundles);
+bool AudioComponentManager::copyUTF8String(CFStringRef string, std::string& out)
+{
+	if (!string || CFGetTypeID(string) != CFStringGetTypeID())
+		return false;
+	const CFIndex length = CFStringGetLength(string);
+	CFIndex bytes = 0;
+	if (CFStringGetBytes(string, CFRangeMake(0, length), kCFStringEncodingUTF8, 0, false,
+		nullptr, 0, &bytes) != length || bytes < 0)
+		return false;
+	std::string converted(static_cast<size_t>(bytes), '\0');
+	CFIndex used = 0;
+	if (bytes && (CFStringGetBytes(string, CFRangeMake(0, length), kCFStringEncodingUTF8, 0, false,
+		reinterpret_cast<UInt8*>(&converted[0]), bytes, &used) != length || used != bytes))
+		return false;
+	out.swap(converted);
+	return true;
 }
 
 static bool isString(CFStringRef str)
@@ -77,26 +98,20 @@ static bool isString(CFStringRef str)
 
 static UInt32 stringToFourCC(CFStringRef str)
 {
-	union {
-		char chars[5]; // CFStringGetCString requires space for the NUL character
-		uint32_t code;
-	} cc;
-
-	if (CFStringGetLength(str) != 4)
+	std::string value;
+	if (!AudioComponentManager::copyUTF8String(str, value) || value.size() != 4)
 		return 0;
-	if (!CFStringGetCString(str, cc.chars, 5, kCFStringEncodingUTF8))
-		return 0;
-
-#if __LITTLE_ENDIAN__
-	cc.code = __builtin_bswap32(cc.code);
-#endif
-
-	return cc.code;
+	return (UInt32(static_cast<unsigned char>(value[0])) << 24)
+		| (UInt32(static_cast<unsigned char>(value[1])) << 16)
+		| (UInt32(static_cast<unsigned char>(value[2])) << 8)
+		| UInt32(static_cast<unsigned char>(value[3]));
 }
 
 void AudioComponentManager::analyzeComponent(CFBundleRef bundle)
 {
 	CFDictionaryRef dict = CFBundleGetInfoDictionary(bundle);
+	if (!dict)
+		return;
 	CFArrayRef components = (CFArrayRef) CFDictionaryGetValue(dict, CFSTR("AudioComponents"));
 
 	if (!components || CFGetTypeID(components) != CFArrayGetTypeID())
@@ -131,8 +146,12 @@ void AudioComponentManager::analyzeComponent(CFBundleRef bundle)
 			sandboxSafe = kCFBooleanFalse;
 
 		CFURLRef bundleUrl = CFBundleCopyBundleURL(bundle);
+		if (!bundleUrl)
+			continue;
 		CFStringRef bundlePath = CFURLCopyFileSystemPath(bundleUrl, kCFURLPOSIXPathStyle);
 		CFRelease(bundleUrl);
+		if (!bundlePath)
+			continue;
 
 		AudioComponentDescription desc;
 		desc.componentType = stringToFourCC(type);
@@ -149,10 +168,13 @@ void AudioComponentManager::analyzeComponent(CFBundleRef bundle)
 		if (version)
 			CFNumberGetValue(version, kCFNumberSInt32Type, &versionValue);
 
-		registerComponent(&desc, CFStringGetCStringPtr(name, kCFStringEncodingUTF8), versionValue,
-			CFStringGetCStringPtr(bundlePath, kCFStringEncodingUTF8), CFStringGetCStringPtr(factoryFunction, kCFStringEncodingUTF8),
-			flags);
-
+		std::string nameUTF8, pathUTF8, factoryUTF8;
+		if (desc.componentType && desc.componentSubType && desc.componentManufacturer
+			&& copyUTF8String(name, nameUTF8) && copyUTF8String(bundlePath, pathUTF8)
+			&& copyUTF8String(factoryFunction, factoryUTF8)
+			&& !pathUTF8.empty() && !factoryUTF8.empty()
+			&& pathUTF8.find('\0') == std::string::npos && factoryUTF8.find('\0') == std::string::npos)
+			registerComponent(&desc, nameUTF8, versionValue, pathUTF8.c_str(), factoryUTF8.c_str(), flags);
 		CFRelease(bundlePath);
 	}
 }
@@ -174,18 +196,6 @@ bool AudioComponentManager::isOurInstance(AudioComponent component)
 	return isOurInstance(AudioComponentInstance(component));
 }
 
-/*
-AudioComponentInstance AudioComponentManager::audioUnitToInstance(AudioUnit unit)
-{
-	uint32_t v = uint32_t(uintptr_t(unit));
-	if (v & 0x80000000)
-	{
-		v &= 0x7fffffff;
-		return AudioComponentInstance(uintptr_t(v));
-	}
-	return nullptr;
-}
-*/
 
 static bool sameComponent(const AudioComponentDescription& a, const AudioComponentDescription& b)
 {
@@ -240,7 +250,9 @@ void AudioComponentManager::orderMatches(std::vector<const RegisteredComponent*>
 std::vector<AudioComponent> AudioComponentManager::findMatching(const AudioComponentDescription* cd)
 {
 	std::vector<const RegisteredComponent*> matches;
-	std::unique_lock<std::recursive_mutex> l(m_componentsMutex);
+	if (!cd)
+		return {};
+	std::lock_guard<std::mutex> lock(m_mutex);
 
 	for (auto const& [componentId, d] : m_components)
 	{
@@ -270,11 +282,13 @@ std::vector<AudioComponent> AudioComponentManager::findMatching(const AudioCompo
 	return rv;
 }
 
-AudioComponent AudioComponentManager::registerComponent(const AudioComponentDescription* desc, const char* name,
+AudioComponent AudioComponentManager::registerComponent(const AudioComponentDescription* desc, const std::string& name,
 		uint32_t version, AudioComponentFactoryFunction factory)
 {
-	std::unique_lock<std::recursive_mutex> l(m_componentsMutex);
+	std::lock_guard<std::mutex> lock(m_mutex);
 
+	if (!desc || m_nextComponentId == std::numeric_limits<uint32_t>::max())
+		return nullptr;
 	RegisteredComponent rc;
 	rc.desc = *desc;
 	rc.name = name;
@@ -287,11 +301,13 @@ AudioComponent AudioComponentManager::registerComponent(const AudioComponentDesc
 	return rc.id;
 }
 
-AudioComponent AudioComponentManager::registerComponent(const AudioComponentDescription* desc, const char* name,
+AudioComponent AudioComponentManager::registerComponent(const AudioComponentDescription* desc, const std::string& name,
 		uint32_t version, const char* bundlePath, const char* entryPointName, AudioComponentFlags flags)
 {
-	std::unique_lock<std::recursive_mutex> l(m_componentsMutex);
+	std::lock_guard<std::mutex> lock(m_mutex);
 
+	if (!desc || m_nextComponentId == std::numeric_limits<uint32_t>::max())
+		return nullptr;
 	RegisteredComponent rc;
 	rc.desc = *desc;
 	rc.name = name;
@@ -311,106 +327,157 @@ CFBundleRef AudioComponentManager::bundleFromPath(const char* path)
 {
 	CFStringRef cfpath = CFStringCreateWithCString(nullptr, path, kCFStringEncodingUTF8);
 
+	if (!cfpath)
+		return nullptr;
 	CFURLRef url = CFURLCreateWithFileSystemPath(nullptr, cfpath, kCFURLPOSIXPathStyle, true);
 	CFRelease(cfpath);
 
+	if (!url)
+		return nullptr;
 	CFBundleRef bundle = CFBundleCreate(nullptr, url);
 	CFRelease(url);
 
 	return bundle;
 }
 
-OSStatus AudioComponentManager::instantiate(AudioComponent c, AudioComponentInstance* out)
+AudioComponentManager::LoadedFactory::~LoadedFactory()
 {
-	std::unique_lock<std::recursive_mutex> l(m_componentsMutex);
+	if (bundle)
+		CFRelease(bundle);
+}
 
+OSStatus AudioComponentManager::instantiate(AudioComponent c, AudioComponentInstance* out) try
+{
+	if (!out)
+		return paramErr;
 	*out = nullptr;
-
-	auto it = m_components.find(c);
-	if (it == m_components.end())
-		return invalidComponentID;
-
-	RegisteredComponent& regd = it->second;
-	if (!regd.factory)
+	AudioComponentDescription description;
+	AudioComponentFactoryFunction factory;
+	std::string bundlePath, entryPointName;
+	std::shared_ptr<LoadedFactory> loaded;
 	{
-		// Load the bundle
-		CFBundleRef bundle = bundleFromPath(regd.bundlePath.c_str());
-
-		if (!bundle)
+		std::lock_guard<std::mutex> lock(m_mutex);
+		auto it = m_components.find(c);
+		if (it == m_components.end())
 			return invalidComponentID;
-
-		CFStringRef factoryName = CFStringCreateWithCString(nullptr, regd.entryPointName.c_str(), kCFStringEncodingUTF8);
-		regd.factory = (AudioComponentFactoryFunction) CFBundleGetFunctionPointerForName(bundle, factoryName);
-		CFRelease(factoryName);
-
-		if (!regd.factory)
-		{
-			CFRelease(bundle);
-			return invalidComponentID;
-		}
-
-		regd.loadedBundle = bundle;
+		description = it->second.desc;
+		factory = it->second.factory;
+		bundlePath = it->second.bundlePath;
+		entryPointName = it->second.entryPointName;
+		loaded = it->second.loadedFactory.lock();
 	}
 
-	std::unique_lock<std::recursive_mutex> l2(m_componentInstancesMutex);
+	if (!factory)
+	{
+		if (!loaded)
+		{
+			// Loading may execute plugin initializers. No registry lock is held.
+			auto candidate = std::make_shared<LoadedFactory>();
+			candidate->bundle = bundleFromPath(bundlePath.c_str());
+			if (!candidate->bundle)
+				return invalidComponentID;
+			CFStringRef factoryName = CFStringCreateWithCString(nullptr, entryPointName.c_str(), kCFStringEncodingUTF8);
+			if (!factoryName)
+				return memFullErr;
+			candidate->factory = reinterpret_cast<AudioComponentFactoryFunction>(
+				CFBundleGetFunctionPointerForName(candidate->bundle, factoryName));
+			CFRelease(factoryName);
+			if (!candidate->factory)
+				return invalidComponentID;
+			{
+				std::lock_guard<std::mutex> lock(m_mutex);
+				auto& registration = m_components.at(c);
+				loaded = registration.loadedFactory.lock();
+				if (!loaded)
+				{
+					loaded = candidate;
+					registration.loadedFactory = loaded;
+				}
+			}
+			// A duplicate candidate's bundle is released outside the lock.
+		}
+		factory = loaded->factory;
+	}
 
-	ComponentInstanceData cid;
-	*out = (AudioComponentInstance) uintptr_t(m_nextComponentInstanceId++);
-
-	cid.component = c;
-	cid.object = regd.factory(&regd.desc);
-
-	if (!cid.object)
+	// Reserve all manager bookkeeping before factory/Open. A failed Open may
+	// free its own interface, and Close is valid only after successful Open.
+	AudioComponentInstance handle = nullptr;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		if (m_nextComponentInstanceId == std::numeric_limits<uint32_t>::max())
+			return memFullErr;
+		handle = reinterpret_cast<AudioComponentInstance>(uintptr_t(m_nextComponentInstanceId++));
+		m_componentInstances.emplace(handle, ComponentInstanceData{c, nullptr, loaded, true});
+	}
+	auto rollback = [&] {
+		std::lock_guard<std::mutex> lock(m_mutex);
+		m_componentInstances.erase(handle);
+	};
+	AudioComponentPlugInInterface* object;
+	try { object = factory(&description); }
+	catch (const std::bad_alloc&) { rollback(); return memFullErr; }
+	if (!object || !object->Open || !object->Close || !object->Lookup)
+	{
+		// No allocator or pre-Open disposal hook is specified for a malformed
+		// plugin interface. Do not guess by calling Close on unopened storage.
+		rollback();
 		return invalidComponentID;
+	}
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		m_componentInstances.at(handle).object = object;
+	}
 
-	m_componentInstances.insert({ *out, cid });
-
-	OSStatus status = cid.object->Open(cid.object, *out);
+	// Open may query its component identity, but the handle cannot be disposed
+	// or dispatched by another caller before Open returns.
+	OSStatus status;
+	try { status = object->Open(object, handle); }
+	catch (const std::bad_alloc&) { status = memFullErr; }
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		if (status == noErr)
+			m_componentInstances.at(handle).opening = false;
+		else
+			m_componentInstances.erase(handle);
+	}
 	if (status != noErr)
 	{
-		dispose(*out);
-		*out = nullptr;
+		AUListenersForgetUnit(handle);
 		return status;
 	}
-	regd.instances++;
-
-	return status;
+	*out = handle;
+	return noErr;
+}
+catch (const std::bad_alloc&)
+{
+	if (out)
+		*out = nullptr;
+	return memFullErr;
 }
 
 OSStatus AudioComponentManager::dispose(AudioComponentInstance instance)
 {
-	std::unique_lock<std::recursive_mutex> l2(m_componentInstancesMutex);
-	auto it = m_componentInstances.find(instance);
-	if (it == m_componentInstances.end())
-		return badComponentInstance;
-
-	ComponentInstanceData& cid = it->second;
-	OSStatus status = cid.object->Close(cid.object);
-
-	std::unique_lock<std::recursive_mutex> l(m_componentsMutex);
-	auto itComp = m_components.find(cid.component);
-	if (itComp != m_components.end())
+	ComponentInstanceData data;
 	{
-		RegisteredComponent& regd = itComp->second;
-		regd.instances--;
-
-		if (regd.instances == 0 && regd.loadedBundle != nullptr)
-		{
-			CFRelease(regd.loadedBundle);
-			regd.loadedBundle = nullptr;
-			regd.factory = nullptr;
-		}
+		std::lock_guard<std::mutex> lock(m_mutex);
+		auto it = m_componentInstances.find(instance);
+		if (it == m_componentInstances.end() || it->second.opening)
+			return badComponentInstance;
+		data = std::move(it->second);
+		m_componentInstances.erase(it);
 	}
-
-	m_componentInstances.erase(it);
-	return status;
+	// Detach first: Close may enumerate, instantiate or attempt self-disposal.
+	// The local owner keeps bundle code alive through Close and releases outside
+	// the registry lock. Callers still must serialize disposal against AU calls.
+	AUListenersForgetUnit(instance);
+	return data.object->Close(data.object);
 }
 
 AudioComponentPlugInInterface* AudioComponentManager::instanceInterface(AudioComponentInstance instance)
 {
-	std::unique_lock<std::recursive_mutex> l2(m_componentInstancesMutex);
+	std::lock_guard<std::mutex> lock(m_mutex);
 	auto it = m_componentInstances.find(instance);
-	if (it == m_componentInstances.end())
+	if (it == m_componentInstances.end() || it->second.opening)
 		return nullptr;
 
 	return it->second.object;
@@ -426,7 +493,9 @@ AudioComponentManager::RegisteredComponent* AudioComponentManager::getById(Audio
 
 OSStatus AudioComponentManager::getDescription(AudioComponent c, AudioComponentDescription* out)
 {
-	std::unique_lock<std::recursive_mutex> l(m_componentsMutex);
+	if (!out)
+		return paramErr;
+	std::lock_guard<std::mutex> lock(m_mutex);
 	RegisteredComponent* regd = getById(c);
 
 	if (!regd)
@@ -436,21 +505,25 @@ OSStatus AudioComponentManager::getDescription(AudioComponent c, AudioComponentD
 	return noErr;
 }
 
-OSStatus AudioComponentManager::getName(AudioComponent c, const char** name)
+OSStatus AudioComponentManager::getName(AudioComponent c, std::string* name)
 {
-	std::unique_lock<std::recursive_mutex> l(m_componentsMutex);
+	if (!name)
+		return paramErr;
+	std::lock_guard<std::mutex> lock(m_mutex);
 	RegisteredComponent* regd = getById(c);
 
 	if (!regd)
 		return invalidComponentID;
 
-	*name = regd->name.c_str();
+	*name = regd->name;
 	return noErr;
 }
 
 OSStatus AudioComponentManager::getVersion(AudioComponent c, uint32_t* version)
 {
-	std::unique_lock<std::recursive_mutex> l(m_componentsMutex);
+	if (!version)
+		return paramErr;
+	std::lock_guard<std::mutex> lock(m_mutex);
 	RegisteredComponent* regd = getById(c);
 
 	if (!regd)
@@ -462,7 +535,7 @@ OSStatus AudioComponentManager::getVersion(AudioComponent c, uint32_t* version)
 
 AudioComponent AudioComponentManager::getComponent(AudioComponentInstance instance)
 {
-	std::unique_lock<std::recursive_mutex> l2(m_componentInstancesMutex);
+	std::lock_guard<std::mutex> lock(m_mutex);
 	auto it = m_componentInstances.find(instance);
 	if (it == m_componentInstances.end())
 		return nullptr;
