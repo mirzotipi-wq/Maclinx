@@ -22,13 +22,17 @@ ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location("maclinx_studio_package", ROOT / "tools/compatibility/studio.py")
 studio = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(studio)
+FIXTURE_SPEC = importlib.util.spec_from_file_location(
+    "maclinx_studio_fixtures", ROOT / "tools/compatibility/build_macho_fixtures.py")
+fixtures = importlib.util.module_from_spec(FIXTURE_SPEC)
+FIXTURE_SPEC.loader.exec_module(fixtures)
 
 
 class StudioPackaging(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        clang = shutil.which("clang-19") or shutil.which("clang")
-        linker = shutil.which("ld64.lld")
+        tools = fixtures.find_tools()
+        clang, linker = tools["clang"], tools["linker"]
         if not clang or not linker:
             raise unittest.SkipTest("Original Mach-O package fixture needs clang and ld64.lld")
         cls.fixture_dir = tempfile.TemporaryDirectory()

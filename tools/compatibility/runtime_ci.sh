@@ -59,6 +59,35 @@ run_logged() {
     return "$result"
 }
 
+# setupPrefix creates both trees; shellspawn writes to /var/log. Preserve each
+# separately before shutdown or another probe can change the failed run's logs.
+capture_guest_logs() {
+    local destination=$1 relative path component safe result=0
+    check_owner
+    [[ ! -L $DPREFIX && ( ! -e $DPREFIX || -d $DPREFIX ) ]] || {
+        printf '%s\n' 'Refusing log capture from an invalid guest prefix.' >&2
+        return 1
+    }
+    for relative in private/var/log var/log; do
+        path=$DPREFIX
+        safe=1
+        for component in ${relative//\// }; do
+            path="$path/$component"
+            if [[ -L $path || ( -e $path && ! -d $path ) ]]; then
+                printf 'Refusing log capture through %s\n' "$path" >&2
+                safe=0
+                result=1
+                break
+            fi
+        done
+        if (( safe )) && [[ -d $path ]]; then
+            # cp -a preserves internal symlinks without following them.
+            cp -a -- "$path" "$destination/guest-logs-${relative//\//-}" || result=1
+        fi
+    done
+    return "$result"
+}
+
 stop_owned_instance() {
     local log=$1 result=0
     [[ -f $work/guest-attempted && -x $launcher ]] || return 0
@@ -149,10 +178,14 @@ case "$phase" in
                 result=1
                 cat "$evidence/$probe/runner-report.json" "$evidence/$probe/runner-stderr.log"
             fi
+            capture_result=0
+            capture_guest_logs "$evidence/$probe" || capture_result=$?
+            if (( capture_result != 0 )); then result=1; fi
             if ! stop_owned_instance "$evidence/$probe/shutdown.log"; then
                 result=1
                 break
             fi
+            if (( capture_result != 0 )); then break; fi
         done
         exit "$result"
         ;;
@@ -168,10 +201,8 @@ case "$phase" in
                 fi
             done
         fi
+        capture_guest_logs "$evidence" || fail 'Guest log capture failed; retaining its installation and prefix.'
         stop_owned_instance "$evidence/cleanup-shutdown.log" || fail 'Owned runtime did not shut down; retaining its installation and prefix.'
-        if [[ -d $DPREFIX/private/var/log && ! -L $DPREFIX/private/var/log ]]; then
-            cp -a -- "$DPREFIX/private/var/log" "$evidence/guest-logs"
-        fi
         if [[ -e $install || -L $install ]]; then
             [[ ! -L $install && -f $install/.maclinx-ci-owner ]] || fail 'Refusing cleanup of an unmarked installation.'
             [[ $(cat "$install/.maclinx-ci-owner") == "$owner" ]] || fail 'Installation ownership marker differs.'
