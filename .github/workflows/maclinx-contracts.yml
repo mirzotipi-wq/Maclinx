@@ -41,10 +41,12 @@ jobs:
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
-      TMPDIR: ${{ runner.temp }}
-      PYTHONPYCACHEPREFIX: ${{ runner.temp }}/python-cache
     steps:
       - uses: actions/checkout@v4
+      - name: Keep temporary and Python cache files outside the checkout
+        run: |
+          echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "PYTHONPYCACHEPREFIX=$RUNNER_TEMP/python-cache" >> "$GITHUB_ENV"
       - name: Initialize pinned loader interface headers
         run: git submodule update --init --depth 1 -- src/external/architecture src/external/cctools src/external/xnu
       - name: Initialize pinned production signature dependencies
