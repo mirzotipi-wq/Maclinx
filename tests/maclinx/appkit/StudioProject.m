@@ -16,10 +16,12 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 
 NSString * const MXStudioProjectErrorDomain = @"org.maclinx.studio.project.error";
 static NSString * const ProjectFormat = @"org.maclinx.studio.project";
 static const NSUInteger MaximumFileBytes = 1024 * 1024;
+static const NSUInteger MaximumMediaPathBytes = 4096;
 
 static BOOL project_error(NSError **error, MXStudioProjectErrorCode code, NSString *description)
 {
@@ -42,6 +44,15 @@ static BOOL finite_number(id value, double *number)
         return NO;
     *number = [value doubleValue];
     return isfinite(*number);
+}
+
+static BOOL media_path(id path)
+{
+    if (![path isKindOfClass:[NSString class]] || [path length] > MaximumMediaPathBytes || ![path hasPrefix:@"/"])
+        return NO;
+    NSData *utf8 = [path dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+    return utf8 && [utf8 length] > 0 && [utf8 length] <= MaximumMediaPathBytes &&
+        memchr([utf8 bytes], 0, [utf8 length]) == NULL;
 }
 
 static BOOL regular_input_file(NSURL *url, NSError **error)
@@ -105,8 +116,9 @@ static BOOL validate_document(id document, NSArray **tracks, double *duration, d
     double numericVersion;
     if (!finite_number(version, &numericVersion) || CFNumberIsFloatType((CFNumberRef)version))
         return project_error(error, MXStudioProjectInvalidDocument, @"The project version must be an integer, not a boolean or real value.");
-    if (numericVersion != 1.0 || [version unsignedLongLongValue] != 1)
-        return project_error(error, MXStudioProjectUnsupportedVersion, @"This reader supports only project version 1.");
+    if ((numericVersion != 1.0 && numericVersion != 2.0) ||
+        ([version unsignedLongLongValue] != 1 && [version unsignedLongLongValue] != 2))
+        return project_error(error, MXStudioProjectUnsupportedVersion, @"This reader supports project versions 1 and 2.");
     if (!finite_number([document objectForKey:@"duration"], duration) || *duration < 0.01 || *duration > 600.0)
         return project_error(error, MXStudioProjectInvalidDocument, @"Duration must be finite and between 0.01 and 600 seconds.");
     if (!finite_number([document objectForKey:@"sampleRate"], sampleRate) || *sampleRate < 8000.0 || *sampleRate > 192000.0)
@@ -116,8 +128,13 @@ static BOOL validate_document(id document, NSArray **tracks, double *duration, d
         return project_error(error, MXStudioProjectInvalidDocument, @"A project must contain between 1 and 64 tracks.");
     NSMutableArray *normalized = [NSMutableArray arrayWithCapacity:[sourceTracks count]];
     for (id track in sourceTracks) {
-        if (![track isKindOfClass:[NSDictionary class]] || [track count] != 5)
-            return project_error(error, MXStudioProjectInvalidDocument, @"Each track requires exactly name, frequency, gain, pan and mute.");
+        if (![track isKindOfClass:[NSDictionary class]])
+            return project_error(error, MXStudioProjectInvalidDocument, @"Each track must be a dictionary.");
+        id mediaPath = [track objectForKey:@"mediaPath"];
+        if ([track count] != (mediaPath ? 6 : 5) || (numericVersion == 1.0 && mediaPath))
+            return project_error(error, MXStudioProjectInvalidDocument, @"Each track requires name, frequency, gain, pan and mute; only version 2 permits an optional mediaPath.");
+        if (mediaPath && !media_path(mediaPath))
+            return project_error(error, MXStudioProjectInvalidDocument, @"Media paths must be absolute UTF-8 strings of at most 4096 bytes without NUL.");
         id name = [track objectForKey:@"name"];
         double frequency, gain, pan;
         id mute = [track objectForKey:@"mute"];
@@ -130,11 +147,13 @@ static BOOL validate_document(id document, NSArray **tracks, double *duration, d
             return project_error(error, MXStudioProjectInvalidDocument, @"Track gain must be finite in [0, 2] and pan finite in [-1, 1].");
         if (![mute isKindOfClass:[NSNumber class]] || CFGetTypeID((CFTypeRef)mute) != CFBooleanGetTypeID())
             return project_error(error, MXStudioProjectInvalidDocument, @"Track mute must be a property-list boolean.");
-        NSDictionary *copy = [NSDictionary dictionaryWithObjectsAndKeys:
+        NSMutableDictionary *copy = [NSMutableDictionary dictionaryWithObjectsAndKeys:
             [[name copy] autorelease], @"name", [NSNumber numberWithDouble:frequency], @"frequency",
             [NSNumber numberWithDouble:gain], @"gain", [NSNumber numberWithDouble:pan], @"pan",
             [NSNumber numberWithBool:[mute boolValue]], @"mute", nil];
-        [normalized addObject:copy];
+        if (mediaPath)
+            [copy setObject:[[mediaPath copy] autorelease] forKey:@"mediaPath"];
+        [normalized addObject:[NSDictionary dictionaryWithDictionary:copy]];
     }
     *tracks = [NSArray arrayWithArray:normalized];
     return YES;
@@ -203,10 +222,36 @@ static BOOL validate_document(id document, NSArray **tracks, double *duration, d
 
 - (NSDictionary *)propertyListRepresentation
 {
+    NSInteger version = 1;
+    for (NSDictionary *track in _tracks)
+        if ([track objectForKey:@"mediaPath"]) { version = 2; break; }
     return [NSDictionary dictionaryWithObjectsAndKeys:
-        ProjectFormat, @"format", [NSNumber numberWithInteger:1], @"version",
+        ProjectFormat, @"format", [NSNumber numberWithInteger:version], @"version",
         [NSNumber numberWithDouble:_duration], @"duration",
         [NSNumber numberWithDouble:_sampleRate], @"sampleRate", _tracks, @"tracks", nil];
+}
+
+- (BOOL)setMediaPath:(NSString *)path forTrack:(NSUInteger)index error:(NSError **)error
+{
+    if (error)
+        *error = nil;
+    if (index >= [_tracks count] || (path && !media_path(path)))
+        return project_error(error, MXStudioProjectInvalidValue, @"Select an existing track and an absolute UTF-8 media path of at most 4096 bytes without NUL.");
+    NSMutableDictionary *changed = [[_tracks objectAtIndex:index] mutableCopy];
+    if (path)
+        [changed setObject:[[path copy] autorelease] forKey:@"mediaPath"];
+    else
+        [changed removeObjectForKey:@"mediaPath"];
+    NSDictionary *replacement = [[NSDictionary alloc] initWithDictionary:changed];
+    [changed release];
+    NSMutableArray *updated = [_tracks mutableCopy];
+    [updated replaceObjectAtIndex:index withObject:replacement];
+    [replacement release];
+    NSArray *snapshot = [[NSArray alloc] initWithArray:updated];
+    [updated release];
+    [_tracks release];
+    _tracks = snapshot;
+    return YES;
 }
 
 - (BOOL)writeToURL:(NSURL *)url error:(NSError **)error
@@ -219,6 +264,8 @@ static BOOL validate_document(id document, NSArray **tracks, double *duration, d
         format:NSPropertyListXMLFormat_v1_0 options:0 error:error];
     if (!data)
         return NO; /* Preserve the serializer's error unchanged. */
+    if ([data length] > MaximumFileBytes)
+        return project_error(error, MXStudioProjectFileTooLarge, @"Serialized XML exceeds the project's 1 MiB limit; the destination was not changed.");
     return [data writeToURL:url options:NSDataWritingAtomic error:error];
 }
 

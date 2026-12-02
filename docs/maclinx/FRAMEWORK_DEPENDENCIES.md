@@ -66,7 +66,7 @@ service boundary need their own validation; the graph does not imply they work.
 | `media.time` | `foundation.cf`, `runtime.mach` | Run original rational-time edge cases against existing arithmetic; preserve Mach clock layering. |
 | `media.buffers` | `graphics.cv`, `media.time` | Validate documented attachment-sensitive image format matching through direct and sample-buffer APIs. |
 | `media.av` | `audio.files`, `audio.queues`, `media.buffers`, `foundation.ns` | Correct PCM output-settings behavior over AudioConverter; never relabel stored compressed packets as PCM. |
-| `studio.reference` | `desktop.appkit`, `audio.graph`, `audio.musicdevice`, `midi.services`, `dsp.vdsp`, `media.time` | Build original Mach-O API validation workload with explicit step results and document/audio round trips. |
+| `studio.reference` | `desktop.appkit`, `graphics.ca`, `audio.au`, `audio.files`, `audio.queues`, `audio.musicdevice`, `midi.services` | Execute the compiled original Studio workload, then qualify display and actual captured PCM. Its app-owned effect chain is not an AUGraph, and its small original DFT preview does not invoke vDSP. |
 
 ## Prioritization
 

@@ -38,6 +38,8 @@ static id number(double value) { return isfinite(value) ? @(value) : [NSNull nul
         _layerHost = [[MXStudioLayerHost alloc] initWithFrame:NSZeroRect];
         _signalLayers = [[NSMutableArray alloc] init];
         _layerStatus = [@"awaiting-window" copy];
+        _previewSource = [@"Generated tone preview" copy];
+        _displayScale = 1;
         [self addSubview:_layerHost];
     }
     return self;
@@ -46,7 +48,7 @@ static id number(double value) { return isfinite(value) ? @(value) : [NSNull nul
 {
     [_layerHost setLayer:nil];
     [_layerRoot release]; [_layerHost release]; [_signalLayers release];
-    [_layerStatus release]; [_project release];
+    [_layerStatus release]; [_previewSource release]; [_project release];
     [super dealloc];
 }
 - (BOOL)isFlipped { return YES; }
@@ -94,7 +96,7 @@ static id number(double value) { return isfinite(value) ? @(value) : [NSNull nul
         [_layerRoot setContentsScale:scale];
         for (NSUInteger index=0; index<[_signalLayers count]; ++index) {
             CALayer *bar=[_signalLayers objectAtIndex:index];
-            double magnitude=_analysisValid ? (index==0 ? _peak : (index==1 ? _rms : _spectrum[index-2])) : 0;
+            double magnitude=_analysisValid ? (index==0 ? _peak*_displayScale : (index==1 ? _rms*_displayScale : _spectrum[index-2])) : 0;
             CGFloat fraction=(CGFloat)fmax(0,fmin(1,magnitude/2));
             CGFloat x,barWidth;
             if (index<2) { x=8+index*23; barWidth=16; }
@@ -128,15 +130,58 @@ static id number(double value) { return isfinite(value) ? @(value) : [NSNull nul
     NSUInteger count=[[_project tracks] count];
     _selected=track>=0 && (NSUInteger)track<count ? track : 0;
     _analysisValid=NO;
+    _previewIsAudio=NO;
+    _displayScale=1;
+    [_previewSource release]; _previewSource=[@"Generated tone preview" copy];
     _rms=NAN; _peak=NAN; memset(_spectrum,0,sizeof(_spectrum));
     if (count) {
         NSDictionary *value=[[_project tracks] objectAtIndex:(NSUInteger)_selected];
-        double gain=[[value objectForKey:@"mute"] boolValue] ? 0 : [[value objectForKey:@"gain"] doubleValue];
-        double frequency=[[value objectForKey:@"frequency"] doubleValue];
-        for (size_t i=0;i<MXStudioScopeFrames;++i)
-            _samples[i]=(float)(gain*MXStudioSampleAt(frequency,[_project sampleRate],i));
-        _analysisValid=MXStudioPreviewAnalysis(_samples,_spectrum,&_rms,&_peak);
+        if ([value objectForKey:@"mediaPath"]) {
+            [_previewSource release]; _previewSource=[@"Media reference · no rendered buffer" copy];
+            memset(_samples,0,sizeof(_samples));
+        } else {
+            double gain=[[value objectForKey:@"mute"] boolValue] ? 0 : [[value objectForKey:@"gain"] doubleValue];
+            double frequency=[[value objectForKey:@"frequency"] doubleValue];
+            for (size_t i=0;i<MXStudioScopeFrames;++i)
+                _samples[i]=(float)(gain*MXStudioSampleAt(frequency,[_project sampleRate],i));
+            _analysisValid=MXStudioPreviewAnalysis(_samples,_spectrum,&_rms,&_peak);
+        }
     }
+    [self updateBacking]; [self setNeedsDisplay:YES];
+}
+- (BOOL)setAudioPreviewSamples:(const float *)samples count:(NSUInteger)count source:(NSString *)source
+{
+    if (!samples || count != MXStudioScopeFrames || ![source isKindOfClass:[NSString class]] ||
+        [source length] == 0 || [source length] > 128)
+        return NO;
+    double maximum=0, squareSum=0;
+    for (NSUInteger i=0;i<count;++i) {
+        if (!isfinite(samples[i])) return NO;
+        maximum=fmax(maximum,fabs((double)samples[i]));
+        /* Squaring 128 finite float values fits in double without overflow. */
+        squareSum+=(double)samples[i]*(double)samples[i];
+    }
+    double scale=maximum>2 ? 2/maximum : 1;
+    float scaled[MXStudioScopeFrames], spectrum[MXStudioSpectrumBins];
+    for (NSUInteger i=0;i<count;++i) scaled[i]=(float)((double)samples[i]*scale);
+    double rms, peak;
+    if (!MXStudioPreviewAnalysis(scaled,spectrum,&rms,&peak))
+        return NO;
+    /* These fixed-size copies finish before publishing the new label/state. */
+    memcpy(_samples,samples,sizeof(_samples)); memcpy(_spectrum,spectrum,sizeof(_spectrum));
+    _rms=sqrt(squareSum/count); _peak=maximum; _displayScale=scale;
+    _analysisValid=YES; _previewIsAudio=YES; ++_audioPreviewUpdates;
+    NSString *label=[source copy]; [_previewSource release]; _previewSource=label;
+    [self updateBacking]; [self setNeedsDisplay:YES];
+    return YES;
+}
+- (void)clearAudioPreviewWithSource:(NSString *)source
+{
+    NSString *label=([source isKindOfClass:[NSString class]] && [source length]>0 && [source length]<=128)
+        ? [source copy] : [@"No current audio buffer" copy];
+    [_previewSource release]; _previewSource=label;
+    _analysisValid=NO; _previewIsAudio=NO; _displayScale=1; _rms=NAN; _peak=NAN;
+    memset(_samples,0,sizeof(_samples)); memset(_spectrum,0,sizeof(_spectrum));
     [self updateBacking]; [self setNeedsDisplay:YES];
 }
 - (void)setTimelineViewport:(NSRect)rect documentSize:(NSSize)size
@@ -148,17 +193,18 @@ static id number(double value) { return isfinite(value) ? @(value) : [NSNull nul
 {
     ++_draws; _overviewElements=0;
     [color(0.07,0.11,0.16) setFill]; [NSBezierPath fillRect:dirty];
-    text(@"128-SAMPLE PREVIEW",NSMakeRect(10,7,180,17),9,color(0.66,0.74,0.81));
+    text(_previewIsAudio ? @"128 AUDIO SAMPLES" : @"128-SAMPLE PREVIEW",NSMakeRect(10,7,180,17),9,color(0.66,0.74,0.81));
     text(@"PEAK  RMS",NSMakeRect(204,7,64,17),9,color(0.66,0.74,0.81));
-    text(@"SYNTHETIC SPECTRUM",NSMakeRect(275,7,200,17),9,color(0.66,0.74,0.81));
+    NSString *sourceLabel=_previewIsAudio ? [NSString stringWithFormat:@"%@ · display ×%.3g",_previewSource,_displayScale] : _previewSource;
+    text(sourceLabel,NSMakeRect(275,7,fmax(200,NSWidth([self bounds])-285),17),9,color(0.66,0.74,0.81));
     if (_analysisValid) {
         NSBezierPath *path=[NSBezierPath bezierPath]; [path setLineWidth:1];
         for (NSUInteger i=0;i<MXStudioScopeFrames;++i) {
-            NSPoint point=NSMakePoint(10+178.0*i/(MXStudioScopeFrames-1),62-_samples[i]*16);
+            NSPoint point=NSMakePoint(10+178.0*i/(MXStudioScopeFrames-1),62-_samples[i]*_displayScale*16);
             if (i) [path lineToPoint:point]; else [path moveToPoint:point];
         }
         [color(0.25,0.82,0.74) setStroke]; [path stroke];
-        text([NSString stringWithFormat:@"Peak %.3f  ·  RMS %.3f",_peak,_rms],
+        text([NSString stringWithFormat:@"Peak %.3g · RMS %.3g",_peak,_rms],
              NSMakeRect(10,84,185,16),9,color(0.72,0.79,0.84));
     }
     if (![self layerTreeReady])
@@ -200,6 +246,9 @@ static id number(double value) { return isfinite(value) ? @(value) : [NSNull nul
         @"layer_state":_layerStatus, @"layer_model_ready":@([self layerTreeReady]),
         @"layer_count":@([[_layerRoot sublayers] count]),
         @"layer_evidence":@"model-state-only", @"analysis_valid":@(_analysisValid),
+        @"preview_source":_previewSource, @"preview_is_audio_buffer":@(_previewIsAudio),
+        @"display_scale":number(_displayScale), @"spectrum_uses_display_scale":@YES,
+        @"audio_buffer_updates":@(_audioPreviewUpdates),
         @"preview_frames":@(MXStudioScopeFrames), @"spectrum_bins":@(MXStudioSpectrumBins),
         @"preview_rms":number(_rms), @"preview_peak":number(_peak),
         @"appkit_draw_calls":@(_draws), @"overview_elements_last_draw":@(_overviewElements),

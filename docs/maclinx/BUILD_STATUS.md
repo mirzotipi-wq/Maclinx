@@ -138,7 +138,7 @@ result into a runtime claim.
 
 ## Wave 06 targeted framework build
 
-All19 current default CoreAudio translation units compiled and linked into an
+All 19 current default CoreAudio translation units compiled and linked into an
 x86-64 Mach-O dylib with no undefined symbols, using the identified release's
 real lower-layer libraries. [The command record](evidence/WAVE_06_BUILD.json)
 contains reproducible argument arrays, source hashes and the resulting hash.
@@ -171,7 +171,7 @@ scope, source hashes, failed dependencies and reproducible commands.
 
 The published Wave08 head `9508defcf26b5d2c3ed07f433272955f0c43f7d0`
 subsequently passed the complete [Linux contract workflow](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46789057497):
-all27 host entries, original Mach-O fixture build/inspection and inventory
+all 27 host entries, original Mach-O fixture build/inspection and inventory
 validation. The versioned Ubuntu linker discovery correction is therefore
 verified on the actual CI runner. The separate older full Darling run completed
 source/DSC packaging while its DEB build was still running at this observation;
@@ -179,28 +179,55 @@ no completed full-package result is inferred from the fast lane.
 
 ## Wave09 numerical and media integration
 
-All30 integrated host entries pass with the configured sanitizer subset.
-The151 Python tests also pass with the actual signer/checker regression enabled
-after correcting a local tool path. Actual vDSP source passes141295 spectral
+All 30 integrated host entries pass with the configured sanitizer subset.
+The 151 Python tests also pass with the actual signer/checker regression enabled
+after correcting a local tool path. Actual vDSP source passes 141295 spectral
 checks and the inherited numerical driver. Actual CoreMedia rational units
-pass24724 checks; the same driver records4749 baseline failures. These counts
+pass 24724 checks; the same driver records 4749 baseline failures. These counts
 are repeated numerical/boundary assertions, not numbers of supported APIs.
 
-All8 current vDSP production units strictly compile and link to a real Mach-O
-dylib; all32 current AudioToolbox units compile and link with inherited warnings
+All 8 current vDSP production units strictly compile and link to a real Mach-O
+dylib; all 32 current AudioToolbox units compile and link with inherited warnings
 retained. C/C++ public Accelerate umbrella clients link against the current
 vDSP replacement through real re-export libraries. Current-source timing and
-selected20-source AV reader/asset/composition/time executables also link.
+selected 20-source AV reader/asset/composition/time executables also link.
 The latter excludes old AVFoundation class definitions and retains real lower
 AVFAudio, media and FFmpeg dependencies. No guest API assertion ran.
 See [Wave09](waves/WAVE_09.md) and its exact build/source evidence.
 
-The integrated host lane now has 27 passing CTest entries, including 151 Python
-tests. The real signing/checker regression is enabled locally. GitHub's Ubuntu
-run at `856fe179` independently passed all 25 then-published host entries with
-leak checking enabled. Its subsequent fixture stage found only a tool-discovery
-block: Ubuntu exposes `ld64.lld-18` on PATH. The builder now accepts that name;
-an isolated versioned-PATH fixture build passed all 33 metadata assertions
-locally. That local tool is LLVM19 under an alias; the next CI run supplies the
-actual Ubuntu toolchain result. Failure JSON is now printed in workflow logs
-as well as retained in artifacts.
+The published Wave09 head `9a2ba921a18f129ed31931cd2fb84ae4725a5c9b`
+also passed the complete [Ubuntu contract workflow](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46791377563),
+including all 30 host entries, original Mach-O fixtures and inventory validation.
+This is exact published-source CI evidence, distinct from the unexecuted guest
+and the separate full package workflow.
+
+## Wave 10 final integration gate
+
+All **32 integrated CTest entries** pass locally, including **151 Python tests**
+with the actual signer and page-signature checker enabled. The new shared
+application mix/meter helper passes 41,216 checks and the callback-copy helper
+passes 49,735 checks, each normally and under ASan/UBSan. Local leak scanning
+remains disabled only for the unavailable tracing prerequisite; CI retains its
+normal settings. The original Mach-O fixture builder passes all 25 stages and
+33 metadata checks. All eight current vDSP units additionally compile strictly
+for i386; no i386 link/execution claim follows.
+
+The full ten-source Studio app, six-source genuine engine CLI and two-source
+project probe strictly compile against the source SDK and link using normal
+undefined-symbol checking. The app is packaged, ad hoc signed and verified with
+the actual code-directory/page checker. The signed executable SHA256 is
+`795d47e1950c48f7c5074c4bfebfbe2500a5309b34e7b95d3dfeb9f644556b86`.
+The source hashes, exact commands, linker inputs and artifact metadata are in
+[WAVE_10_BUILD.json](evidence/WAVE_10_BUILD.json).
+
+No Studio/engine/model guest assertion, audible playback, captured device PCM,
+GUI or GPU result is implied. The link fixture combines hash-verified current
+CoreAudio, AudioToolbox, CoreMIDI, vDSP and four native FFmpeg bridges with the
+identified older lower libraries. It is not a supported runnable installation.
+
+The final source's fast Linux CI result is attached to the published commit and
+must be read by its exact head SHA. The preceding exact-source Wave 9 run is
+already green as recorded above. At the last recorded full-build observation,
+run 46785166423 had successfully produced source/DSC artifacts while Build DEBs
+job 143133136802 remained in progress. No successful complete current package
+build is claimed. See the final wave and handoff for the ordered runtime gates.

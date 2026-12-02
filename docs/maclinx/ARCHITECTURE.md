@@ -35,16 +35,23 @@ AudioUnit properties, and instrument MIDI functions must use the existing
 component selector dispatch. AVFoundation audio decoding belongs above
 AudioToolbox conversion, not in a private duplicate decoder.
 
-CoreMIDI's initial service surface is generic stub scaffolding. Its MIDI 1
-packet ABI and virtual client/port/endpoint semantics must be established
-before hardware transport is claimed. A virtual endpoint test does not prove
-ALSA or PipeWire device interoperability.
+CoreMIDI began with generic stub scaffolding. Wave07 added typed MIDI1 packet
+ABI and bounded process-local client/port/endpoint routing. Shared registration
+owners, a bounded worker queue and disposal draining preserve callback storage
+lifetimes. Hardware/interprocess transport is still separate work; virtual
+endpoint tests do not establish ALSA or PipeWire device interoperability.
 
-The vDSP subsystem already contains independent scalar arithmetic and real
-FFT code. Extend and validate it instead of replacing it. The vForce, BLAS
+The vDSP subsystem retains independent scalar arithmetic and real FFT code;
+Wave09 adds typed complex float/double transforms, periodic windows and public
+umbrella exposure with independent numerical oracles. The vForce, BLAS
 and LAPACK symbol scaffolding is not evidence of functional numerical APIs.
 ELF host math libraries cannot be linked directly into a Mach-O framework;
 a future backend needs the established host bridge and correct public ABI.
+
+CoreMedia rational time remains at the media layer, using portable integer
+limbs for exact result arithmetic. AVAssetReader's requested PCM path interprets
+settings through AVAudioFormat and delegates conversion to AudioConverter.
+Neither layer includes a private duplicate of the layer beneath it.
 
 ## Evidence and coordination
 

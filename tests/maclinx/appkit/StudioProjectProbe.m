@@ -166,7 +166,7 @@ static void schema_rejections(MXStudioProject *project, NSURL *directory)
     reject_document([NSArray array], url, MXStudioProjectInvalidDocument, "project.rejects_non_dictionary_root");
     reject_document(root_changed(base, @"extra", @"not-in-version-one"), url, MXStudioProjectInvalidDocument, "project.rejects_extra_root_fields");
     reject_document(root_changed(base, @"format", @"unrelated-format"), url, MXStudioProjectInvalidDocument, "project.rejects_foreign_format");
-    reject_document(root_changed(base, @"version", [NSNumber numberWithInteger:2]), url, MXStudioProjectUnsupportedVersion, "project.rejects_unknown_version");
+    reject_document(root_changed(base, @"version", [NSNumber numberWithInteger:99]), url, MXStudioProjectUnsupportedVersion, "project.rejects_unknown_version");
     reject_document(root_changed(base, @"version", [NSNumber numberWithBool:YES]), url, MXStudioProjectInvalidDocument, "project.rejects_boolean_version");
     reject_document(root_changed(base, @"version", [NSNumber numberWithDouble:1.0]), url, MXStudioProjectInvalidDocument, "project.rejects_real_version");
     NSMutableDictionary *missing = [[base mutableCopy] autorelease];
@@ -197,6 +197,118 @@ static void schema_rejections(MXStudioProject *project, NSURL *directory)
                                   @"frequency", [NSNumber numberWithDouble:4000]),
                     url, MXStudioProjectInvalidDocument, "project.rejects_nyquist_frequency");
     reject_document(track_changed(base, @"mute", [NSNumber numberWithInteger:0]), url, MXStudioProjectInvalidDocument, "project.rejects_numeric_mute");
+}
+
+static void media_references(NSURL *directory)
+{
+    MXStudioProject *project = [[[MXStudioProject alloc] init] autorelease];
+    NSDictionary *versionOne = [[project propertyListRepresentation] retain];
+    check([[[project propertyListRepresentation] objectForKey:@"version"] integerValue] == 1,
+          "project.without_media_stays_version_one");
+    NSString *missingPath = [[directory path] stringByAppendingPathComponent:@"missing-\u03b1-\U0001f3b5.wav"];
+    check(![[NSFileManager defaultManager] fileExistsAtPath:missingPath], "project.media_reference_fixture_is_missing");
+    NSMutableString *input = [[missingPath mutableCopy] autorelease];
+    NSError *error = [NSError errorWithDomain:@"media-sentinel" code:1 userInfo:nil];
+    check([project setMediaPath:input forTrack:2 error:&error] && error == nil,
+          "project.missing_media_reference_is_preserved_without_open");
+    [input appendString:@"-mutated-caller"];
+    check([[[[project tracks] objectAtIndex:2] objectForKey:@"mediaPath"] isEqualToString:missingPath] &&
+          [[[project propertyListRepresentation] objectForKey:@"version"] integerValue] == 2 &&
+          [[[[versionOne objectForKey:@"tracks"] objectAtIndex:2] allKeys] count] == 5,
+          "project.media_path_copied_and_old_snapshot_preserved");
+    check([project setGain:1.75 pan:-0.25 forTrack:2 error:&error] &&
+          [[[[project tracks] objectAtIndex:2] objectForKey:@"mediaPath"] isEqualToString:missingPath],
+          "project.gain_pan_edit_preserves_media_reference");
+    NSDictionary *mediaSnapshot = [[project propertyListRepresentation] retain];
+    NSURL *url = [directory URLByAppendingPathComponent:@"media.mxstudio"];
+    check([project writeToURL:url error:&error], "project.version_two_xml_written");
+    MXStudioProject *read = [MXStudioProject readFromURL:url error:&error];
+    check(read && error == nil && [[read propertyListRepresentation] isEqualToDictionary:mediaSnapshot],
+          "project.version_two_missing_unicode_media_xml_roundtrip");
+    NSData *binary = [NSPropertyListSerialization dataWithPropertyList:mediaSnapshot
+        format:NSPropertyListBinaryFormat_v1_0 options:0 error:&error];
+    BOOL written = binary && [binary writeToURL:url options:NSDataWritingAtomic error:&error];
+    check(written, "project.version_two_binary_written");
+    read = written ? [MXStudioProject readFromURL:url error:&error] : nil;
+    check(read && error == nil && [[read propertyListRepresentation] isEqualToDictionary:mediaSnapshot],
+          "project.version_two_missing_unicode_media_binary_roundtrip");
+
+    unichar nulCharacters[] = {'/', 'a', 0, 'b'};
+    NSString *embeddedNUL = [NSString stringWithCharacters:nulCharacters length:4];
+    NSString *maximumPath = [@"/" stringByPaddingToLength:4096 withString:@"x" startingAtIndex:0];
+    NSString *longPath = [maximumPath stringByAppendingString:@"x"];
+    NSString *manyBytes = [@"/" stringByAppendingString:[@"\u00e9" stringByPaddingToLength:2048 withString:@"\u00e9" startingAtIndex:0]];
+    NSArray *invalid = @[@"", @"relative.wav", @"file:///tmp/media.wav", embeddedNUL,
+                         longPath, manyBytes, @42];
+    for (id path in invalid) {
+        error = nil;
+        check(![project setMediaPath:path forTrack:2 error:&error] &&
+              model_error(error, MXStudioProjectInvalidValue) &&
+              [[project propertyListRepresentation] isEqualToDictionary:mediaSnapshot],
+              "project.invalid_media_path_preserves_state");
+    }
+    check(![project setMediaPath:missingPath forTrack:8 error:&error] &&
+          model_error(error, MXStudioProjectInvalidValue) &&
+          ![project setMediaPath:nil forTrack:(NSUInteger)-1 error:NULL] &&
+          [[project propertyListRepresentation] isEqualToDictionary:mediaSnapshot],
+          "project.invalid_media_index_preserves_state");
+    check(![project setMediaPath:@"relative.wav" forTrack:2 error:NULL] &&
+          [[project propertyListRepresentation] isEqualToDictionary:mediaSnapshot],
+          "project.media_optional_error_pointer");
+    check([project setMediaPath:maximumPath forTrack:2 error:&error] && error == nil &&
+          [[[[project tracks] objectAtIndex:2] objectForKey:@"mediaPath"] isEqualToString:maximumPath],
+          "project.media_path_byte_limit_inclusive");
+    check([project setMediaPath:nil forTrack:2 error:&error] && error == nil &&
+          [[[project propertyListRepresentation] objectForKey:@"version"] integerValue] == 1 &&
+          [[[project tracks] objectAtIndex:2] objectForKey:@"mediaPath"] == nil &&
+          [[[[mediaSnapshot objectForKey:@"tracks"] objectAtIndex:2] objectForKey:@"mediaPath"] isEqualToString:missingPath],
+          "project.clearing_last_media_returns_version_one_preserving_snapshots");
+
+    NSDictionary *versionTwo = root_changed(versionOne, @"version", @2);
+    reject_document(track_changed(versionOne, @"mediaPath", missingPath), url, MXStudioProjectInvalidDocument,
+                    "project.version_one_rejects_media_field");
+    for (id path in invalid)
+        reject_document(track_changed(versionTwo, @"mediaPath", path), url, MXStudioProjectInvalidDocument,
+                        "project.version_two_rejects_invalid_media_path");
+    reject_document(track_changed(versionTwo, @"extra", @"unknown"), url, MXStudioProjectInvalidDocument,
+                    "project.version_two_rejects_unknown_track_field");
+    reject_document(track_changed(track_changed(versionTwo, @"mediaPath", missingPath), @"extra", @"unknown"), url, MXStudioProjectInvalidDocument,
+                    "project.version_two_rejects_extra_field_with_media");
+    reject_document(root_changed(versionTwo, @"version", @2.0), url, MXStudioProjectInvalidDocument,
+                    "project.version_two_rejects_real_version");
+    binary = [NSPropertyListSerialization dataWithPropertyList:versionTwo
+        format:NSPropertyListBinaryFormat_v1_0 options:0 error:&error];
+    written = binary && [binary writeToURL:url options:NSDataWritingAtomic error:&error];
+    check(written, "project.version_two_without_media_fixture_written");
+    read = written ? [MXStudioProject readFromURL:url error:&error] : nil;
+    check(read && error == nil && [[read propertyListRepresentation] isEqualToDictionary:versionOne],
+          "project.version_two_without_media_normalizes_to_version_one");
+    NSString *escapedPath=[@"/" stringByPaddingToLength:4096 withString:@"&" startingAtIndex:0];
+    NSDictionary *escapedTrack=[[[track_changed(versionTwo,@"mediaPath",escapedPath) objectForKey:@"tracks"] objectAtIndex:0] copy];
+    NSMutableArray *many=[NSMutableArray arrayWithCapacity:64];
+    for (NSUInteger i=0;i<64;++i) [many addObject:escapedTrack];
+    [escapedTrack release];
+    NSDictionary *compactDocument=root_changed(versionTwo,@"tracks",many);
+    binary=[NSPropertyListSerialization dataWithPropertyList:compactDocument
+        format:NSPropertyListBinaryFormat_v1_0 options:0 error:&error];
+    written=binary && [binary length]<=1024*1024 && [binary writeToURL:url options:NSDataWritingAtomic error:&error];
+    check(written,"project.compact_binary_escaped_path_fixture_written");
+    MXStudioProject *large=written ? [MXStudioProject readFromURL:url error:&error] : nil;
+    check(large!=nil && error==nil && [[large tracks] count]==64,"project.valid_binary_with_large_xml_expansion");
+    NSURL *destination=[directory URLByAppendingPathComponent:@"preserved-destination.mxstudio"];
+    NSData *marker=[@"original destination bytes" dataUsingEncoding:NSUTF8StringEncoding];
+    BOOL seeded=[marker writeToURL:destination options:NSDataWritingAtomic error:&error];
+    check(seeded,"project.existing_destination_seeded");
+    if (large && seeded) {
+        check(![large writeToURL:destination error:&error] && model_error(error,MXStudioProjectFileTooLarge) &&
+              [[NSData dataWithContentsOfURL:destination] isEqualToData:marker],
+              "project.oversize_serialized_xml_rejected_before_destination_change");
+        check(![large writeToURL:destination error:NULL] &&
+              [[NSData dataWithContentsOfURL:destination] isEqualToData:marker],
+              "project.oversize_write_optional_error_preserves_destination");
+    }
+    [mediaSnapshot release];
+    [versionOne release];
 }
 
 static void malformed_files(MXStudioProject *project, NSURL *directory)
@@ -307,6 +419,7 @@ int main(void)
                 defaults_and_updates(project);
                 serialization(project, directory);
                 schema_rejections(project, directory);
+                media_references(directory);
                 malformed_files(project, directory);
                 imported_boundaries(project, directory);
                 [project release];

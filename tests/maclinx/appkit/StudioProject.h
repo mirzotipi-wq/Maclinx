@@ -40,11 +40,19 @@ typedef NS_ENUM(NSInteger, MXStudioProjectErrorCode) {
  */
 - (BOOL)setGain:(double)gain pan:(double)pan forTrack:(NSUInteger)index error:(NSError **)error;
 
+/* Optional external media reference. A nonnil path must be absolute, losslessly
+ * UTF-8 encodable, 1..4096 bytes, and contain no NUL. nil removes the reference.
+ * Files are not opened here: missing media remains a reference for the caller
+ * to report explicitly. Invalid input preserves every prior snapshot.
+ */
+- (BOOL)setMediaPath:(NSString *)path forTrack:(NSUInteger)index error:(NSError **)error;
+
 /* File URLs only; reads require a regular-file attribute check before opening.
  * This path check is not race-free and provides no elapsed I/O time guarantee.
  * Native Foundation parsing/I/O errors are preserved.
  * Writes use NSDataWritingAtomic. readFromURL returns an autoreleased object
- * under manual reference counting. Snapshots use project schema version 1.
+ * under manual reference counting. Snapshots use version 1 without media and
+ * version 2 when any track has mediaPath; the reader accepts both versions.
  */
 - (BOOL)writeToURL:(NSURL *)url error:(NSError **)error;
 + (instancetype)readFromURL:(NSURL *)url error:(NSError **)error;

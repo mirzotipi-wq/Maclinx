@@ -141,6 +141,14 @@ maclinx_test(original_au_dsp audiounit/OriginalDSP.cpp audiounit/dsp_tests.cpp)
 target_link_libraries(original_au_dsp PRIVATE m)
 maclinx_instrument(original_au_dsp)
 
+maclinx_test(studio_mix integration/StudioMix.c integration/studio_mix_tests.cpp
+    audiounit/OriginalDSP.cpp)
+target_link_libraries(studio_mix PRIVATE m)
+maclinx_instrument(studio_mix)
+
+maclinx_test(studio_audio_buffers integration/studio_audio_buffers.cpp)
+maclinx_instrument(studio_audio_buffers)
+
 maclinx_test(coremidi_local "${MACLINX_ROOT}/src/frameworks/CoreMIDI/src/MIDI1.cpp"
     coremidi/midi_contracts.cpp coremidi/host_cf.cpp)
 target_include_directories(coremidi_local PRIVATE coremidi/host_shim

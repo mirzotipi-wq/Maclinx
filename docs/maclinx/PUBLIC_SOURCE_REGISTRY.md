@@ -74,3 +74,19 @@ dependency pins remain unchanged. The small embedded lossless fixture was
 generated from original arithmetic samples using FFmpeg and checked by an
 independent host round trip. That check is fixture evidence, not framework
 decoding or proprietary application evidence.
+
+## Wave 10 integration additions
+
+The original Studio engine uses the public AudioUnit, AudioQueue, AudioFile/
+ExtAudioFile and CoreMIDI APIs. Exact contract links and application limits are
+in `tests/maclinx/integration/STUDIO_AUDIO.md`; project serialization and
+actual-buffer preview contracts are in the AppKit documentation and Wave 10
+specialist reports. Its shared mixing oracle uses independently evaluated sine
+and constant-power pan equations. The 65,536-byte native PCM artifact is
+generated from original arithmetic/DSP inputs, not a recording or Apple asset.
+No external implementation or new production library was introduced.
+
+The final app packages its original executable, generated Info.plist, provenance
+and repository license. The identified older Darling link libraries are not
+bundled into that application. Compiling/linking/signing it is not guest or
+physical audio execution evidence.

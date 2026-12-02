@@ -26,6 +26,26 @@
 [AppDB](https://appdb.darlinghq.org) &bull;
 [Blog](https://blog.darlinghq.org)
 
+## Maclinx Phase 1 engineering campaign
+
+This fork retains Darling's architecture and attribution while developing
+general macOS framework compatibility on Linux. The campaign uses original
+contract probes and an original **Maclinx Studio Reference Workload**. Native
+tests, Mach-O compilation/linking, guest execution and hardware measurements
+are recorded separately; this work does not establish Logic Pro support.
+
+- [Architecture and framework boundaries](docs/maclinx/ARCHITECTURE.md)
+- [Scoped compatibility matrix](docs/maclinx/COMPATIBILITY_MATRIX.md)
+- [Build commands and verified results](docs/maclinx/BUILD_STATUS.md)
+- [Known limitations](docs/maclinx/KNOWN_LIMITATIONS.md)
+- [Engineering roadmap](docs/maclinx/ENGINEERING_ROADMAP.md)
+- [Decisions and provenance](docs/maclinx/DECISIONS.md)
+- [Durable handoff](docs/maclinx/HANDOFF.md)
+- [100 work-package records](docs/maclinx/ASSIGNMENTS.json)
+- [Ten-wave closeout and verified results](docs/maclinx/waves/WAVE_10.md)
+- [Diagnostics and staged guest builder](tools/compatibility/README.md)
+- [Original Studio workload](tests/maclinx/appkit/README.md)
+
 ## Introduction
 
 Darling is a runtime environment that allows running macOS applications on Linux 

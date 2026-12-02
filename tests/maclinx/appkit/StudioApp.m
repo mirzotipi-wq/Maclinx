@@ -29,6 +29,7 @@
 #import "StudioGraphicsView.h"
 #include "StudioGraphics.h"
 #include "StudioWaveform.h"
+#include "../integration/StudioAudio.h"
 
 #include <math.h>
 #include <signal.h>
@@ -247,16 +248,19 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
         NSDictionary *track = [tracks objectAtIndex:trackIndex];
         NSColor *color = [[track objectForKey:@"mute"] boolValue] ? rgb(0.45,0.49,0.54) : track_color(trackIndex);
         draw_text([track objectForKey:@"name"], NSMakeRect(12,top+11,110,20), 12, color);
-        draw_text([NSString stringWithFormat:@"%.0f Hz", [[track objectForKey:@"frequency"] doubleValue]],
+        BOOL hasMedia = [track objectForKey:@"mediaPath"] != nil;
+        draw_text(hasMedia ? @"Media reference" : [NSString stringWithFormat:@"%.0f Hz", [[track objectForKey:@"frequency"] doubleValue]],
                   NSMakeRect(12,top+34,110,18), 10, rgb(0.67,0.73,0.79));
         float samples[2048], minimums[32], maximums[32];
         double gain = [[track objectForKey:@"gain"] doubleValue];
         if ([[track objectForKey:@"mute"] boolValue]) gain = 0;
-        for (size_t sample = 0; sample < frames; ++sample)
-            samples[sample] = (float)(gain * MXStudioSampleAt([[track objectForKey:@"frequency"] doubleValue],
-                                                             [project sampleRate], sample));
-        if (!MXStudioWaveformBins(samples,frames,1,0,bins,minimums,maximums)) {
-            validWaveforms = NO; continue;
+        if (!hasMedia) {
+            for (size_t sample = 0; sample < frames; ++sample)
+                samples[sample] = (float)(gain * MXStudioSampleAt([[track objectForKey:@"frequency"] doubleValue],
+                                                                 [project sampleRate], sample));
+            if (!MXStudioWaveformBins(samples,frames,1,0,bins,minimums,maximums)) {
+                validWaveforms = NO; continue;
+            }
         }
         NSBezierPath *wave = [NSBezierPath bezierPath]; [wave setLineWidth:1];
         CGFloat middle = top + 33;
@@ -264,9 +268,9 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
             CGFloat x=left+clip*pitch;
             NSRect tile=NSMakeRect(x,top+6,clipWidth,54);
             [[color colorWithAlphaComponent:0.16] setFill]; [NSBezierPath fillRect:tile];
-            if (zoom>=1) draw_text([NSString stringWithFormat:@"%lu.%lu",(unsigned long)trackIndex+1,(unsigned long)clip+1],
+            if (zoom>=1) draw_text(hasMedia ? @"MEDIA" : [NSString stringWithFormat:@"%lu.%lu",(unsigned long)trackIndex+1,(unsigned long)clip+1],
                 NSMakeRect(x+3,top+8,clipWidth-6,13),8,color);
-            for (size_t bin=0;bin<bins;++bin) {
+            for (size_t bin=0;!hasMedia && bin<bins;++bin) {
                 CGFloat point=x+3+(clipWidth-6)*bin/(bins-1);
                 [wave moveToPoint:NSMakePoint(point,middle-maximums[bin]*9)];
                 [wave lineToPoint:NSMakePoint(point,middle-minimums[bin]*9)];
@@ -304,9 +308,17 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
     MXTimelineView *timeline;
     MXStudioGraphicsView *graphics;
     NSTextField *heading, *status, *inspectorText;
+    NSTextField *audioState;
     NSMutableArray *gains, *pans, *values;
+    NSMutableArray *audioButtons;
     NSMenu *mainMenu, *contextMenu;
     NSUInteger resizeEvents;
+    MXStudioAudio *audio;
+    NSTimer *audioTimer;
+    NSString *audioMessage;
+    BOOL audioConfigured, audioUsable, capturePreview, captureNeedsSave, midiNoteOn, midiPending;
+    uint64_t projectFrames, midiBeforeInjection, midiHandled;
+    NSUInteger audioTicks;
 }
 - (instancetype)initWithSmoke:(BOOL)value;
 - (void)layoutContent;
@@ -326,7 +338,28 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
 - (BOOL)saveToURL:(NSURL *)url;
 - (BOOL)openURL:(NSURL *)url;
 - (void)reportError:(NSError *)error;
+- (void)setAudioMessage:(NSString *)message;
+- (void)reportAudioStatus:(OSStatus)code operation:(NSString *)operation;
+- (BOOL)prepareAudio;
+- (BOOL)retireAudio;
+- (BOOL)shutdownAudio;
+- (BOOL)stopAudioTransport;
+- (void)audioTick:(NSTimer *)timer;
+- (BOOL)renderAudioFrames:(uint64_t)frames;
+- (BOOL)loadAudioURL:(NSURL *)url forTrack:(NSUInteger)index;
+- (void)loadAudio:(id)sender;
+- (void)clearMedia:(id)sender;
+- (void)renderAudio:(id)sender;
+- (void)exportAudio:(id)sender;
+- (void)playAudio:(id)sender;
+- (void)stopAudio:(id)sender;
+- (void)recordAudio:(id)sender;
+- (void)saveCapture:(id)sender;
+- (void)injectMIDI:(id)sender;
+- (void)updateAudioTrack:(NSUInteger)index;
+- (void)runAudioSmokeInDirectory:(NSString *)directory;
 - (BOOL)confirmDiscard;
+- (BOOL)confirmCaptureDiscard;
 - (void)runSmoke;
 @end
 
@@ -344,6 +377,14 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     [menu addItem:item];
 }
 
+static MXStudioAudioTrack audio_track(NSDictionary *track)
+{
+    MXStudioAudioTrack value = { [[track objectForKey:@"frequency"] doubleValue],
+        [[track objectForKey:@"gain"] doubleValue], [[track objectForKey:@"pan"] doubleValue],
+        [[track objectForKey:@"mute"] boolValue] != NO };
+    return value;
+}
+
 @implementation MXStudioController
 - (instancetype)initWithSmoke:(BOOL)value
 {
@@ -351,12 +392,15 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     if (self) {
         smoke = value; project = [[MXStudioProject alloc] init];
         gains = [[NSMutableArray alloc] init]; pans = [[NSMutableArray alloc] init]; values = [[NSMutableArray alloc] init];
+        audioButtons = [[NSMutableArray alloc] init];
+        audioMessage = [@"Audio engine not configured" copy];
     }
     return self;
 }
 - (void)dealloc
 {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [audioTimer invalidate]; [audioTimer release]; [audioMessage release]; [audioButtons release];
     [window setDelegate:nil]; [trackTable setDelegate:nil]; [trackTable setDataSource:nil];
     [project release]; [projectURL release]; [inspector release]; [window release];
     [trackScroll release]; [timelineScroll release]; [mixerScroll release];
@@ -370,7 +414,7 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
         backing:NSBackingStoreBuffered defer:NO];
     [window setTitle:@"Maclinx Studio — Reference Workload"];
-    [window setReleasedWhenClosed:NO]; [window setContentMinSize:NSMakeSize(900,740)]; [window setDelegate:self];
+    [window setReleasedWhenClosed:NO]; [window setContentMinSize:NSMakeSize(900,760)]; [window setDelegate:self];
     root = [[[MXStudioSurface alloc] initWithFrame:NSMakeRect(0,0,1120,880)] autorelease];
     [window setContentView:root];
     heading = label(@"MACLINX STUDIO", NSMakeRect(20,17,450,30), 23); [root addSubview:heading];
@@ -380,8 +424,21 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     NSButton *info = button(@"Project Info",NSMakeRect(980,22,118,30),self,@selector(showProjectInfo:));
     [open setAutoresizingMask:NSViewMinXMargin]; [save setAutoresizingMask:NSViewMinXMargin];
     [info setAutoresizingMask:NSViewMinXMargin]; [root addSubview:open]; [root addSubview:save]; [root addSubview:info];
-    [root addSubview:label(@"TRACKS",NSMakeRect(20,85,200,20),11)];
-    [root addSubview:label(@"CLIP GRID · REPEATED SIGNAL PREVIEWS",NSMakeRect(250,85,480,20),11)];
+    const struct { NSString *title; SEL action; CGFloat width; } transport[] = {
+        {@"Load Audio…",@selector(loadAudio:),104}, {@"Render",@selector(renderAudio:),78},
+        {@"Export WAV…",@selector(exportAudio:),106}, {@"Play",@selector(playAudio:),65},
+        {@"Stop",@selector(stopAudio:),65}, {@"Record",@selector(recordAudio:),80},
+        {@"Save Capture…",@selector(saveCapture:),120}, {@"MIDI Note On",@selector(injectMIDI:),116}
+    };
+    CGFloat transportX=20;
+    for (NSUInteger index=0;index<sizeof(transport)/sizeof(transport[0]);++index) {
+        NSButton *control=button(transport[index].title,NSMakeRect(transportX,77,transport[index].width,28),self,transport[index].action);
+        [audioButtons addObject:control]; [root addSubview:control]; transportX+=transport[index].width+7;
+    }
+    audioState=label(@"No device operation requested",NSMakeRect(20,108,1080,20),10);
+    [audioState setAutoresizingMask:NSViewWidthSizable]; [root addSubview:audioState];
+    [root addSubview:label(@"TRACKS",NSMakeRect(20,135,200,20),11)];
+    [root addSubview:label(@"CLIP GRID · REPEATED DRAWING FIXTURES",NSMakeRect(250,135,480,20),11)];
     trackTable = [[MXTrackTable alloc] initWithFrame:NSMakeRect(0,0,208,400)];
     NSTableColumn *name = [[[NSTableColumn alloc] initWithIdentifier:@"name"] autorelease];
     [name setTitle:@"Track"]; [name setWidth:122]; [name setEditable:NO]; [trackTable addTableColumn:name];
@@ -419,11 +476,22 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     menu_item(file,@"Save",@selector(saveProject:),@"s",self);
     menu_item(file,@"Save As…",@selector(saveProjectAs:),@"s",self);
     [[file itemAtIndex:2] setKeyEquivalentModifierMask:NSEventModifierFlagCommand|NSEventModifierFlagShift];
+    [file addItem:[NSMenuItem separatorItem]];
+    menu_item(file,@"Load Audio into Selected Track…",@selector(loadAudio:),@"l",self);
+    menu_item(file,@"Export Rendered WAV…",@selector(exportAudio:),@"e",self);
+    NSMenu *transportMenu=[[[NSMenu alloc] initWithTitle:@"Audio"] autorelease];
+    menu_item(transportMenu,@"Render Project",@selector(renderAudio:),@"r",self);
+    menu_item(transportMenu,@"Play Prepared Buffer",@selector(playAudio:),@"",self);
+    menu_item(transportMenu,@"Stop Playback / Recording",@selector(stopAudio:),@".",self);
+    menu_item(transportMenu,@"Record Input",@selector(recordAudio:),@"",self);
+    menu_item(transportMenu,@"Save Capture into Selected Track…",@selector(saveCapture:),@"",self);
+    menu_item(transportMenu,@"Virtual MIDI Note On / Off",@selector(injectMIDI:),@"",self);
+    menu_item(transportMenu,@"Clear Selected Media Reference",@selector(clearMedia:),@"",self);
     NSMenu *view = [[[NSMenu alloc] initWithTitle:@"View"] autorelease];
     menu_item(view,@"Zoom In",@selector(zoomIn:),@"=",nil);
     menu_item(view,@"Zoom Out",@selector(zoomOut:),@"-",nil);
     menu_item(view,@"Reset Timeline",@selector(resetTimeline:),@"0",nil);
-    for (NSMenu *submenu in @[application,file,view]) {
+    for (NSMenu *submenu in @[application,file,view,transportMenu]) {
         NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:[submenu title] action:NULL keyEquivalent:@""] autorelease];
         [item setSubmenu:submenu]; [mainMenu addItem:item];
     }
@@ -431,18 +499,24 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     contextMenu = [[NSMenu alloc] initWithTitle:@"Track"];
     menu_item(contextMenu,@"Center Selected Pan",@selector(centerPan:),@"",self);
     menu_item(contextMenu,@"Project Info",@selector(showProjectInfo:),@"",self);
+    menu_item(contextMenu,@"Load Audio…",@selector(loadAudio:),@"",self);
+    menu_item(contextMenu,@"Clear Media Reference",@selector(clearMedia:),@"",self);
     [trackTable setMenu:contextMenu];
     [trackTable reloadData];
     [trackTable selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
     [trackTable setNextKeyView:timeline]; [timeline setNextKeyView:[gains firstObject]];
     [window center]; [window makeKeyAndOrderFront:self]; [window makeFirstResponder:trackTable];
     [NSApp activateIgnoringOtherApps:YES]; [self refresh];
+    [self prepareAudio];
+    audioTimer=[[NSTimer timerWithTimeInterval:0.1 target:self selector:@selector(audioTick:) userInfo:nil repeats:YES] retain];
+    [[NSRunLoop currentRunLoop] addTimer:audioTimer forMode:NSRunLoopCommonModes];
+    [self audioTick:nil];
     if (smoke) [self performSelector:@selector(runSmoke) withObject:nil afterDelay:0.15];
 }
 - (void)layoutContent
 {
     NSSize size = [root bounds].size;
-    CGFloat top = 110, bottom = 425, width = fmax(320,size.width-270), height = fmax(180,size.height-top-bottom);
+    CGFloat top = 160, bottom = 425, width = fmax(320,size.width-270), height = fmax(180,size.height-top-bottom);
     [trackScroll setFrame:NSMakeRect(20,top,210,height)];
     [timelineScroll setFrame:NSMakeRect(250,top,width,height)];
     [timeline setViewportSize:[timelineScroll contentSize]];
@@ -495,7 +569,7 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     if (row < 0 || (NSUInteger)row >= [[project tracks] count]) return nil;
     NSDictionary *track = [[project tracks] objectAtIndex:(NSUInteger)row];
     return [[column identifier] isEqual:@"frequency"] ?
-        [NSString stringWithFormat:@"%.0f Hz",[[track objectForKey:@"frequency"] doubleValue]] : [track objectForKey:@"name"];
+        ([track objectForKey:@"mediaPath"] ? @"Media" : [NSString stringWithFormat:@"%.0f Hz",[[track objectForKey:@"frequency"] doubleValue]]) : [track objectForKey:@"name"];
 }
 - (void)tableViewSelectionDidChange:(NSNotification *)note { (void)note; [self refresh]; }
 - (void)refresh
@@ -510,30 +584,357 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     [timeline setSelectedTrack:[trackTable selectedRow]]; [timeline setNeedsDisplay:YES];
     [graphics setProject:project selectedTrack:[trackTable selectedRow]];
     [window setDocumentEdited:dirty];
-    [status setStringValue:[NSString stringWithFormat:@"%lu tracks  ·  %lu synthetic tiles  ·  %.1f s project  ·  %.0f Hz  ·  %@  ·  Preview only",
-        (unsigned long)[tracks count],(unsigned long)[timeline totalClipCount],
-        [project duration],[project sampleRate],dirty ? @"Unsaved changes" : @"Ready"]];
+    [self setAudioMessage:audioMessage];
     if (inspectorText) [inspectorText setStringValue:[NSString stringWithFormat:
-        @"Maclinx Studio Reference Workload\n\n%lu synthetic tracks\nDuration: %.1f seconds\nSample rate: %.0f Hz\n\nAdjust gain and pan, inspect the preview, and save a .mxstudio project.",
+        @"Maclinx Studio Reference Workload\n\n%lu tracks · %.1f seconds · %.0f Hz\n\nAudio: at most 8 tracks and 1,048,576 frames. Render first, then export or play. MIDI changes the next render. Save Capture writes external WAV media. Queue copy counts include priming and do not prove audible output.",
         (unsigned long)[tracks count],[project duration],[project sampleRate]]];
+}
+- (void)setAudioMessage:(NSString *)message
+{
+    NSString *copy=[(message ?: @"") copy]; [audioMessage release]; audioMessage=copy;
+    [status setStringValue:[NSString stringWithFormat:@"%@ · %@",
+        dirty ? @"Unsaved project" : @"Project saved / default",audioMessage]];
+}
+- (void)reportAudioStatus:(OSStatus)code operation:(NSString *)operation
+{
+    NSString *message=[NSString stringWithFormat:@"%@ failed (OSStatus %d).",operation,(int)code];
+    NSError *error=[NSError errorWithDomain:@"org.maclinx.studio.audio" code:code
+        userInfo:@{NSLocalizedDescriptionKey:message}];
+    [self reportError:error];
+}
+- (BOOL)stopAudioTransport
+{
+    if (!audio) return YES;
+    MXStudioAudioSnapshot state={0};
+    OSStatus code=MXStudioAudioGetSnapshot(audio,&state);
+    if (code) { [self reportAudioStatus:code operation:@"Read audio state"]; return NO; }
+    if (state.recording) {
+        code=MXStudioAudioStopRecording(audio);
+        if (code) { [self reportAudioStatus:code operation:@"Stop and drain recording"]; return NO; }
+        capturePreview=YES;
+        MXStudioAudioSnapshot frozen={0};
+        if (!MXStudioAudioGetSnapshot(audio,&frozen) && frozen.capturedFrames) captureNeedsSave=YES;
+    }
+    if (state.playing) {
+        code=MXStudioAudioStopPlayback(audio);
+        if (code) { [self reportAudioStatus:code operation:@"Stop and drain playback"]; return NO; }
+    }
+    return YES;
+}
+- (BOOL)retireAudio
+{
+    if (![self stopAudioTransport]) return NO;
+    if (audio) {
+        OSStatus code=MXStudioAudioDestroy(audio);
+        if (code) { [self reportAudioStatus:code operation:@"Release audio engine; retained for retry"]; return NO; }
+        audio=NULL;
+    }
+    audioConfigured=NO; audioUsable=NO; capturePreview=NO; captureNeedsSave=NO; midiPending=NO; midiNoteOn=NO; midiHandled=0;
+    return YES;
+}
+- (BOOL)shutdownAudio
+{
+    /* The run loop retains its timer and the timer retains this controller.
+     * Invalidate on the installing UI thread, before relinquishing ownership. */
+    [audioTimer invalidate]; [audioTimer release]; audioTimer=nil;
+    BOOL result=[self retireAudio];
+    if (!result) {
+        audioTimer=[[NSTimer timerWithTimeInterval:0.1 target:self selector:@selector(audioTick:) userInfo:nil repeats:YES] retain];
+        [[NSRunLoop currentRunLoop] addTimer:audioTimer forMode:NSRunLoopCommonModes];
+    }
+    return result;
+}
+- (BOOL)prepareAudio
+{
+    if (audio && captureNeedsSave) {
+        [self setAudioMessage:@"Save Capture before rebuilding this audio configuration; the frozen recording remains in memory."];
+        return NO;
+    }
+    if (![self retireAudio]) return NO;
+    double rate=[project sampleRate], frames=ceil([project duration]*rate);
+    if ([[project tracks] count]>MXStudioAudioMaximumTracks || rate!=floor(rate) ||
+        !isfinite(frames) || frames<1 || frames>MXStudioAudioMaximumFrames) {
+        [self setAudioMessage:@"Audio unavailable for this project: requires ≤8 tracks, integral 8–192 kHz and ≤1,048,576 frames. Project data is retained."];
+        return NO;
+    }
+    projectFrames=(uint64_t)frames;
+    MXStudioAudioConfig config={rate,(uint32_t)[[project tracks] count],MXStudioAudioMaximumFrames};
+    OSStatus code=MXStudioAudioCreate(&config,&audio);
+    if (code) { [self reportAudioStatus:code operation:@"Create audio engine"]; return NO; }
+    for (NSUInteger i=0;i<[[project tracks] count];++i) {
+        MXStudioAudioTrack track=audio_track([[project tracks] objectAtIndex:i]);
+        code=MXStudioAudioSetTrack(audio,(uint32_t)i,&track);
+        if (code) { [self reportAudioStatus:code operation:@"Configure track"]; return NO; }
+    }
+    audioConfigured=YES;
+    OSStatus firstFailure=0; NSString *failedLoad=nil;
+    for (NSUInteger i=0;i<[[project tracks] count];++i) {
+        NSString *path=[[[project tracks] objectAtIndex:i] objectForKey:@"mediaPath"];
+        if (!path) continue;
+        code=MXStudioAudioLoadFile(audio,(uint32_t)i,[path UTF8String]);
+        if (code && !firstFailure) {
+            firstFailure=code;
+            failedLoad=[NSString stringWithFormat:@"Load track %lu media %@; reference retained, rendering blocked",(unsigned long)i+1,path];
+        }
+    }
+    if (firstFailure) { [self reportAudioStatus:firstFailure operation:failedLoad]; return NO; }
+    MXStudioAudioSnapshot state={0}; code=MXStudioAudioGetSnapshot(audio,&state);
+    audioUsable=!code && state.configurationReady;
+    if (!audioUsable) { [self reportAudioStatus:code ?: kMXStudioAudioInvalidState operation:@"Validate prepared audio configuration"]; return NO; }
+    [self setAudioMessage:@"Audio configured. Render to prepare a buffer; no device operation requested."];
+    return YES;
+}
+- (void)audioTick:(NSTimer *)timer
+{
+    (void)timer; ++audioTicks;
+    MXStudioAudioSnapshot state={0};
+    OSStatus code=audio ? MXStudioAudioGetSnapshot(audio,&state) : kMXStudioAudioInvalidState;
+    if (!code && !state.playing && !state.recording && state.midiReady && state.midiReceived!=midiHandled) {
+        uint64_t observed=state.midiReceived;
+        OSStatus processed=MXStudioAudioProcessMIDI(audio);
+        if (processed) [self setAudioMessage:[NSString stringWithFormat:@"Apply queued MIDI failed (OSStatus %d).",(int)processed]];
+        else midiHandled=observed;
+        code=MXStudioAudioGetSnapshot(audio,&state);
+        if (!code && midiPending && midiHandled>midiBeforeInjection) {
+            midiPending=NO;
+            [self setAudioMessage:@"Virtual MIDI callback observed; queued events are applied before the next render."];
+        }
+    }
+    if (!code && state.recording && state.captureFull) {
+        OSStatus stopped=MXStudioAudioStopRecording(audio);
+        if (!stopped) { capturePreview=YES; captureNeedsSave=YES; [self setAudioMessage:@"Capture capacity reached; recording stopped and drained. Save Capture to retain it."]; }
+        else [self setAudioMessage:[NSString stringWithFormat:@"Capture is full; stop/drain failed (OSStatus %d), retry Stop.",(int)stopped]];
+        code=MXStudioAudioGetSnapshot(audio,&state);
+    }
+    BOOL busy=!code && (state.playing || state.recording);
+    for (NSUInteger i=0;i<[audioButtons count];++i) {
+        BOOL enabled=!busy;
+        if (i==4) enabled=audio!=NULL;
+        if (i==6) enabled=!busy && !code && state.capturedFrames>0;
+        if (i==7) enabled=!busy && !code && state.midiReady;
+        [[audioButtons objectAtIndex:i] setEnabled:enabled];
+    }
+    if ([audioButtons count]>7) [[audioButtons objectAtIndex:7] setTitle:midiNoteOn ? @"MIDI Note Off" : @"MIDI Note On"];
+    if (code) {
+        [audioState setStringValue:@"No usable engine state. Audio actions report their actual failure; project editing remains available."];
+        return;
+    }
+    [audioState setStringValue:[NSString stringWithFormat:
+        @"%@ · render %llu%@ · queue copied incl. priming %llu · captured %llu · MIDI %llu / dropped %llu · status %d",
+        state.recording ? @"RECORDING" : (state.playing ? @"PLAYBACK REQUESTED" : (audioUsable ? @"STOPPED" : @"MEDIA BLOCKED")),
+        (unsigned long long)state.renderedFrames,state.renderMatchesConfiguration ? @" current" : @" stale / absent",
+        (unsigned long long)state.playbackFramesCopied,(unsigned long long)state.captureFramesCopied,
+        (unsigned long long)state.midiReceived,(unsigned long long)state.midiDropped,(int)state.lastStatus]];
+    const float *pcm=NULL; uint64_t frames=0, offset=0; NSString *source=nil;
+    if (capturePreview && !state.recording && state.capturedFrames>=MXStudioScopeFrames) {
+        code=MXStudioAudioGetCapturedPCM(audio,&pcm,&frames);
+        source=@"Captured input · stopped · L/R mean";
+    } else if (audioUsable && state.renderMatchesConfiguration && state.renderedFrames>=MXStudioScopeFrames) {
+        code=MXStudioAudioGetRenderedPCM(audio,&pcm,&frames);
+        if (frames>=MXStudioScopeFrames && state.playing)
+            offset=MIN(state.playbackFramesCopied,frames-MXStudioScopeFrames);
+        source=state.playing ? @"Rendered mix · queue copy cursor · L/R mean" : @"Rendered mix · first 128 frames · L/R mean";
+    }
+    if (source && !code && pcm && frames>=MXStudioScopeFrames) {
+        float mono[MXStudioScopeFrames];
+        for (NSUInteger i=0;i<MXStudioScopeFrames;++i)
+            mono[i]=(float)(((double)pcm[(offset+i)*2]+pcm[(offset+i)*2+1])*0.5);
+        if (![graphics setAudioPreviewSamples:mono count:MXStudioScopeFrames source:source])
+            [self setAudioMessage:@"Audio buffer preview rejected nonfinite samples; no generated replacement was displayed."];
+    } else if ([[[graphics observations] objectForKey:@"preview_is_audio_buffer"] boolValue]) {
+        [graphics clearAudioPreviewWithSource:@"No current rendered or frozen capture buffer"];
+    }
+}
+- (void)updateAudioTrack:(NSUInteger)index
+{
+    capturePreview=NO;
+    if (!audio || !audioConfigured) { [self prepareAudio]; return; }
+    MXStudioAudioTrack track=audio_track([[project tracks] objectAtIndex:index]);
+    OSStatus code=MXStudioAudioSetTrack(audio,(uint32_t)index,&track);
+    if (code) { audioUsable=NO; [self reportAudioStatus:code operation:@"Update audio track"]; return; }
+    [self setAudioMessage:@"Track parameters changed; render again before playback or export."];
+}
+- (BOOL)renderAudioFrames:(uint64_t)frames
+{
+    if (![self stopAudioTransport] || ((!audio || !audioConfigured) && ![self prepareAudio])) return NO;
+    if (!audioUsable) {
+        [self setAudioMessage:@"Rendering blocked by unavailable media. Load it successfully or explicitly clear the media reference; no generated replacement is used."];
+        return NO;
+    }
+    MXStudioAudioSnapshot state={0};
+    OSStatus code=MXStudioAudioGetSnapshot(audio,&state);
+    if (code) { [self reportAudioStatus:code operation:@"Read pre-render state"]; return NO; }
+    if (state.midiReady) {
+        code=MXStudioAudioProcessMIDI(audio);
+        if (code) { [self reportAudioStatus:code operation:@"Apply MIDI before rendering"]; return NO; }
+        midiHandled=state.midiReceived;
+        code=MXStudioAudioGetSnapshot(audio,&state);
+        if (code) { [self reportAudioStatus:code operation:@"Read MIDI state before rendering"]; return NO; }
+    }
+    /* Only a receipt count observed before the successful drain is a safe
+     * lower bound on applied events. A newer post-drain receipt can still be queued. */
+    if (midiPending && midiHandled<=midiBeforeInjection) {
+        [self setAudioMessage:@"Virtual MIDI delivery/application is still pending. Render again after a control-thread drain."];
+        return NO;
+    }
+    midiPending=NO;
+    code=MXStudioAudioRender(audio,frames);
+    if (code) { [self reportAudioStatus:code operation:@"Render prepared audio"]; return NO; }
+    capturePreview=NO;
+    [self setAudioMessage:[NSString stringWithFormat:@"Rendered %llu frames. Buffer creation does not imply audible playback.",(unsigned long long)frames]];
+    [self audioTick:nil]; return YES;
 }
 - (void)reportError:(NSError *)error
 {
     NSString *message = [error localizedDescription] ?: @"The project operation did not complete.";
-    [status setStringValue:message];
+    [self setAudioMessage:message];
     if (!smoke) {
         NSAlert *alert = [[[NSAlert alloc] init] autorelease];
-        [alert setMessageText:@"Project could not be updated"]; [alert setInformativeText:message];
+        [alert setMessageText:@"Studio operation did not complete"]; [alert setInformativeText:message];
         [alert addButtonWithTitle:@"OK"]; [alert runModal];
     }
+}
+- (BOOL)loadAudioURL:(NSURL *)url forTrack:(NSUInteger)index
+{
+    NSError *error=nil;
+    MXStudioProject *validation=[[[MXStudioProject alloc] init] autorelease];
+    if (![url isKindOfClass:[NSURL class]] || ![url isFileURL] || index>=[[project tracks] count] ||
+        ![validation setMediaPath:[url path] forTrack:0 error:&error]) {
+        [self reportError:error ?: [NSError errorWithDomain:MXStudioProjectErrorDomain code:MXStudioProjectInvalidURL
+            userInfo:@{NSLocalizedDescriptionKey:@"Select an existing track and a local audio file."}]];
+        return NO;
+    }
+    if (![self stopAudioTransport]) return NO;
+    if (!audio || !audioConfigured) [self prepareAudio];
+    if (!audio || !audioConfigured) return NO;
+    OSStatus code=MXStudioAudioLoadFile(audio,(uint32_t)index,[[url path] UTF8String]);
+    if (code) {
+        audioUsable=NO; capturePreview=NO;
+        [graphics clearAudioPreviewWithSource:@"Media load failed · rendering blocked"];
+        [self reportAudioStatus:code operation:[NSString stringWithFormat:@"Load %@; render/playback blocked",[url path]]];
+        return NO;
+    }
+    if (![project setMediaPath:[url path] forTrack:index error:&error]) {
+        audioUsable=NO; [self reportError:error]; return NO;
+    }
+    MXStudioAudioSnapshot state={0}; code=MXStudioAudioGetSnapshot(audio,&state);
+    audioUsable=!code && state.configurationReady;
+    dirty=YES; capturePreview=NO; [trackTable reloadData]; [self refresh];
+    [self setAudioMessage:audioUsable ? @"Audio loaded and referenced by this project. Render to prepare the mix." : @"Track loaded; another media reference still blocks rendering."];
+    return YES;
+}
+- (void)loadAudio:(id)sender
+{
+    (void)sender; NSInteger selected=[trackTable selectedRow]; if (selected<0) return;
+    NSOpenPanel *panel=[NSOpenPanel openPanel]; [panel setCanChooseFiles:YES]; [panel setCanChooseDirectories:NO];
+    [panel setAllowsMultipleSelection:NO]; [panel setAllowedFileTypes:@[@"wav",@"aif",@"aiff"]];
+    [panel setTitle:@"Load Audio into Selected Track"];
+    if ([panel runModal]==NSModalResponseOK && [panel URL]) [self loadAudioURL:[panel URL] forTrack:(NSUInteger)selected];
+}
+- (void)clearMedia:(id)sender
+{
+    (void)sender; NSInteger selected=[trackTable selectedRow]; if (selected<0 || ![self stopAudioTransport]) return;
+    NSError *error=nil;
+    if (![project setMediaPath:nil forTrack:(NSUInteger)selected error:&error]) { [self reportError:error]; return; }
+    dirty=YES; capturePreview=NO;
+    if (audio && audioConfigured) {
+        OSStatus code=MXStudioAudioClearFile(audio,(uint32_t)selected);
+        MXStudioAudioSnapshot state={0}; OSStatus observed=MXStudioAudioGetSnapshot(audio,&state);
+        audioUsable=!code && !observed && state.configurationReady;
+        if (code) [self reportAudioStatus:code operation:@"Clear media source"];
+        else [self setAudioMessage:@"Media reference explicitly removed; this track now uses the generated instrument."];
+    } else [self prepareAudio];
+    [trackTable reloadData]; [self refresh];
+}
+- (void)renderAudio:(id)sender
+{
+    (void)sender;
+    if ((!audio || !audioConfigured) && ![self prepareAudio]) return;
+    [self renderAudioFrames:projectFrames];
+}
+- (void)exportAudio:(id)sender
+{
+    (void)sender; NSSavePanel *panel=[NSSavePanel savePanel];
+    [panel setAllowedFileTypes:@[@"wav"]]; [panel setNameFieldStringValue:@"StudioMix.wav"];
+    [panel setTitle:@"Export Rendered Stereo WAV"];
+    if ([panel runModal]!=NSModalResponseOK || ![panel URL]) return;
+    if ((!audio || !audioConfigured) && ![self prepareAudio]) return;
+    if (!audioUsable) { [self setAudioMessage:@"Export blocked until missing/failed media is loaded or explicitly cleared."]; return; }
+    MXStudioAudioSnapshot state={0}; OSStatus code=MXStudioAudioGetSnapshot(audio,&state);
+    if (code || !state.renderMatchesConfiguration || state.renderedFrames!=projectFrames) {
+        if (![self renderAudioFrames:projectFrames]) return;
+    }
+    code=MXStudioAudioExportWAV(audio,[[[panel URL] path] UTF8String]);
+    if (code) [self reportAudioStatus:code operation:@"Export WAV"];
+    else [self setAudioMessage:[NSString stringWithFormat:@"Rendered WAV exported to %@.",[[panel URL] path]]];
+}
+- (void)playAudio:(id)sender
+{
+    (void)sender;
+    if ((!audio || !audioConfigured) && ![self prepareAudio]) return;
+    if (!audioUsable) { [self setAudioMessage:@"Playback blocked until missing/failed media is loaded or explicitly cleared."]; return; }
+    MXStudioAudioSnapshot state={0}; OSStatus code=MXStudioAudioGetSnapshot(audio,&state);
+    if (code || !state.renderMatchesConfiguration || state.renderedFrames!=projectFrames) {
+        if (![self renderAudioFrames:projectFrames]) return;
+    }
+    code=MXStudioAudioStartPlayback(audio);
+    if (code) [self reportAudioStatus:code operation:@"Start playback"];
+    else { capturePreview=NO; [self setAudioMessage:@"Playback requested. Queue copies include priming, not proof of audible output; Stop drains the queue."]; }
+    [self audioTick:nil];
+}
+- (void)stopAudio:(id)sender
+{
+    (void)sender;
+    if ([self stopAudioTransport]) [self setAudioMessage:capturePreview ? @"Recording stopped and drained; Save Capture to persist its audio." : @"Playback/recording stopped and callbacks drained."];
+    [self audioTick:nil];
+}
+- (void)recordAudio:(id)sender
+{
+    (void)sender;
+    if (![self confirmCaptureDiscard]) return;
+    if ((!audio || !audioConfigured) && ![self prepareAudio]) return;
+    if (!audioUsable) { [self setAudioMessage:@"Recording requires a valid audio configuration; repair or explicitly clear failed media first."]; return; }
+    OSStatus code=MXStudioAudioStartRecording(audio);
+    if (code) [self reportAudioStatus:code operation:@"Start input recording"];
+    else { capturePreview=NO; captureNeedsSave=NO; [self setAudioMessage:@"Recording input into a bounded buffer. Stop, then Save Capture to retain it."]; }
+    [self audioTick:nil];
+}
+- (void)saveCapture:(id)sender
+{
+    (void)sender; NSInteger selected=[trackTable selectedRow];
+    if (selected<0 || !audio || ![self stopAudioTransport]) return;
+    MXStudioAudioSnapshot state={0}; OSStatus code=MXStudioAudioGetSnapshot(audio,&state);
+    if (code || !state.capturedFrames) { [self reportAudioStatus:code ?: kMXStudioAudioInvalidState operation:@"Save capture: no frozen recording"]; return; }
+    NSSavePanel *panel=[NSSavePanel savePanel]; [panel setAllowedFileTypes:@[@"wav"]];
+    [panel setNameFieldStringValue:@"StudioCapture.wav"]; [panel setTitle:@"Save Capture and Reference It from Selected Track"];
+    if ([panel runModal]!=NSModalResponseOK || ![panel URL]) return;
+    code=MXStudioAudioExportCaptureWAV(audio,[[[panel URL] path] UTF8String]);
+    if (code) { [self reportAudioStatus:code operation:@"Export frozen capture"]; return; }
+    captureNeedsSave=NO;
+    [self loadAudioURL:[panel URL] forTrack:(NSUInteger)selected];
+}
+- (void)injectMIDI:(id)sender
+{
+    (void)sender;
+    if (!audio || !audioConfigured) { if (![self prepareAudio]) return; }
+    MXStudioAudioSnapshot state={0}; OSStatus code=MXStudioAudioGetSnapshot(audio,&state);
+    if (code || state.playing || state.recording || !state.midiReady) {
+        [self reportAudioStatus:code ?: kMXStudioAudioInvalidState operation:@"Virtual MIDI requires a ready stopped engine"]; return;
+    }
+    code=MXStudioAudioInjectMIDI(audio,midiNoteOn ? 0x80 : 0x90,60,midiNoteOn ? 0 : 100);
+    if (code) { [self reportAudioStatus:code operation:@"Queue virtual MIDI note"]; return; }
+    midiBeforeInjection=state.midiReceived; midiPending=YES; midiNoteOn=!midiNoteOn;
+    [self setAudioMessage:@"Virtual MIDI note queued for track 1. Its callback must arrive before the next render; this is not live scheduling."];
+    [self audioTick:nil];
 }
 - (void)gainChanged:(id)sender
 {
     NSUInteger index = (NSUInteger)[sender tag];
     if (index >= [[project tracks] count]) return;
+    if (![self stopAudioTransport]) { [self refresh]; return; }
     NSError *error = nil;
     double pan = [[[[project tracks] objectAtIndex:index] objectForKey:@"pan"] doubleValue];
-    if ([project setGain:[sender doubleValue] pan:pan forTrack:index error:&error]) dirty = YES;
+    if ([project setGain:[sender doubleValue] pan:pan forTrack:index error:&error]) { dirty = YES; [self updateAudioTrack:index]; }
     else [self reportError:error];
     [self refresh];
 }
@@ -541,9 +942,10 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
 {
     NSUInteger index = (NSUInteger)[sender tag];
     if (index >= [[project tracks] count]) return;
+    if (![self stopAudioTransport]) { [self refresh]; return; }
     NSError *error = nil;
     double gain = [[[[project tracks] objectAtIndex:index] objectForKey:@"gain"] doubleValue];
-    if ([project setGain:gain pan:[sender doubleValue] forTrack:index error:&error]) dirty = YES;
+    if ([project setGain:gain pan:[sender doubleValue] forTrack:index error:&error]) { dirty = YES; [self updateAudioTrack:index]; }
     else [self reportError:error];
     [self refresh];
 }
@@ -561,11 +963,11 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
 {
     (void)sender;
     if (!inspector) {
-        inspector = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,390,235)
+        inspector = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,440,285)
             styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskUtilityWindow
             backing:NSBackingStoreBuffered defer:NO];
         [inspector setReleasedWhenClosed:NO]; [inspector setTitle:@"Project Info"];
-        inspectorText = label(@"",NSMakeRect(18,18,354,195),13);
+        inspectorText = label(@"",NSMakeRect(18,18,404,245),13);
         [inspectorText setUsesSingleLineMode:NO]; [[inspectorText cell] setWraps:YES];
         [[inspector contentView] addSubview:inspectorText]; [inspector center];
     }
@@ -576,20 +978,22 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     NSError *error = nil;
     if (![project writeToURL:url error:&error]) { [self reportError:error]; return NO; }
     [url retain]; [projectURL release]; projectURL = url; dirty = NO;
-    [window setRepresentedURL:url]; [self refresh]; return YES;
+    [window setRepresentedURL:url]; [self setAudioMessage:@"Project saved; external media paths are retained."]; [self refresh]; return YES;
 }
 - (BOOL)openURL:(NSURL *)url
 {
     NSError *error = nil;
     MXStudioProject *loaded = [MXStudioProject readFromURL:url error:&error];
     if (!loaded) { [self reportError:error]; return NO; }
+    if (![self retireAudio]) return NO;
     /* Keep focus on a surviving view before replacing the mixer controls. */
     if ([trackTable acceptsFirstResponder]) [window makeFirstResponder:trackTable];
     [loaded retain]; [project release]; project = loaded;
     [url retain]; [projectURL release]; projectURL = url; dirty = NO;
     [timeline setProject:project]; [trackTable reloadData]; [self buildMixer]; [self layoutContent];
     [trackTable selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
-    [timeline setNextKeyView:[gains firstObject]]; [window setRepresentedURL:url]; [self refresh]; return YES;
+    [timeline setNextKeyView:[gains firstObject]]; [window setRepresentedURL:url]; [self refresh];
+    [self prepareAudio]; [self audioTick:nil]; return YES;
 }
 - (void)saveProjectAs:(id)sender
 {
@@ -601,15 +1005,25 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
 - (void)saveProject:(id)sender { if (projectURL) [self saveToURL:projectURL]; else [self saveProjectAs:sender]; }
 - (BOOL)confirmDiscard
 {
+    if (![self stopAudioTransport] || ![self confirmCaptureDiscard]) return NO;
     if (!dirty || smoke) return YES;
     NSAlert *alert = [[[NSAlert alloc] init] autorelease];
     [alert setMessageText:@"Save this project’s changes?"];
-    [alert setInformativeText:@"Save the current gain and pan settings before leaving this project."];
+    [alert setInformativeText:@"Save the current track settings and external media references before leaving this project."];
     [alert addButtonWithTitle:@"Save"]; [alert addButtonWithTitle:@"Cancel"]; [alert addButtonWithTitle:@"Discard Changes"];
     NSModalResponse response = [alert runModal];
     if (response == NSAlertFirstButtonReturn) { [self saveProject:self]; return !dirty; }
     if (response == NSAlertThirdButtonReturn) return YES;
     return NO;
+}
+- (BOOL)confirmCaptureDiscard
+{
+    if (!captureNeedsSave || smoke) return YES;
+    NSAlert *alert=[[[NSAlert alloc] init] autorelease];
+    [alert setMessageText:@"Discard the unsaved recording?"];
+    [alert setInformativeText:@"This frozen recording is still in memory. Cancel and use Save Capture to write a WAV file and reference it from a track."];
+    [alert addButtonWithTitle:@"Discard Recording"]; [alert addButtonWithTitle:@"Cancel"];
+    return [alert runModal]==NSAlertFirstButtonReturn;
 }
 - (void)openProject:(id)sender
 {
@@ -622,12 +1036,112 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
 - (BOOL)windowShouldClose:(id)sender
 {
     (void)sender; BOOL close = [self confirmDiscard];
+    if (close) close=[self shutdownAudio];
     if (close) dirty = NO; /* The accepted close should not prompt again at termination. */
     return close;
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)application { (void)application; return YES; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)application
-{ (void)application; return [self confirmDiscard] ? NSTerminateNow : NSTerminateCancel; }
+{ (void)application; return [self confirmDiscard] && [self shutdownAudio] ? NSTerminateNow : NSTerminateCancel; }
+
+- (void)runAudioSmokeInDirectory:(NSString *)directory
+{
+    smoke_check(audio!=NULL && audioConfigured && audioUsable,"audio_engine_configured");
+    smoke_check([audioButtons count]==8 && [[audioButtons objectAtIndex:5] action]==@selector(recordAudio:) &&
+        [[audioButtons objectAtIndex:6] action]==@selector(saveCapture:),"audio_control_actions_installed");
+    if (!audio || !audioConfigured || !audioUsable) return;
+    NSUInteger before=audioTicks;
+    BOOL timerValid=audioTimer!=nil && [audioTimer isValid];
+    [audioTimer fire];
+    smoke_check(timerValid && audioTicks>before,"audio_timer_calls_state_and_preview_path");
+    BOOL rendered=[self renderAudioFrames:4096];
+    MXStudioAudioSnapshot state={0};
+    OSStatus code=MXStudioAudioGetSnapshot(audio,&state);
+    smoke_check(rendered && !code && state.renderedFrames==4096 && state.renderMatchesConfiguration &&
+        isfinite(state.renderRMS[0]) && state.renderRMS[0]>0 && !state.playing && !state.recording,
+        "audio_bounded_offline_render_observed");
+    NSDictionary *preview=[graphics observations];
+    smoke_check([graphics analysisValid] && [[preview objectForKey:@"preview_is_audio_buffer"] boolValue] &&
+        [[preview objectForKey:@"preview_source"] hasPrefix:@"Rendered mix"],"audio_rendered_buffer_drives_scope");
+
+    float large[MXStudioScopeFrames];
+    for (NSUInteger i=0;i<MXStudioScopeFrames;++i) large[i]=4;
+    BOOL displayed=[graphics setAudioPreviewSamples:large count:MXStudioScopeFrames source:@"Original amplitude validation buffer"];
+    preview=[graphics observations];
+    smoke_check(displayed && fabs([[preview objectForKey:@"preview_peak"] doubleValue]-4)<1e-6 &&
+        fabs([[preview objectForKey:@"preview_rms"] doubleValue]-4)<1e-6 &&
+        fabs([[preview objectForKey:@"display_scale"] doubleValue]-0.5)<1e-9,"audio_display_scales_without_normalizing_reported_levels");
+    large[0]=NAN;
+    smoke_check(![graphics setAudioPreviewSamples:large count:MXStudioScopeFrames source:@"Invalid validation buffer"] &&
+        fabs([[[graphics observations] objectForKey:@"preview_peak"] doubleValue]-4)<1e-6,
+        "audio_invalid_preview_preserves_owned_copy");
+    [audioTimer fire];
+
+    NSString *wave=[directory stringByAppendingPathComponent:@"original-render.wav"];
+    code=rendered ? MXStudioAudioExportWAV(audio,[wave UTF8String]) : kMXStudioAudioInvalidState;
+    NSDictionary *attributes=[[NSFileManager defaultManager] attributesOfItemAtPath:wave error:NULL];
+    BOOL exported=!code && [[attributes objectForKey:NSFileType] isEqual:NSFileTypeRegular] &&
+        [[attributes objectForKey:NSFileSize] unsignedLongLongValue]>44;
+    smoke_check(exported,"audio_original_render_exported_as_regular_wav");
+    NSUInteger track=[[project tracks] count]-1;
+    BOOL loaded=exported && [self loadAudioURL:[NSURL fileURLWithPath:wave] forTrack:track];
+    smoke_check(loaded && [[[[project tracks] objectAtIndex:track] objectForKey:@"mediaPath"] isEqualToString:wave] &&
+        [[[project propertyListRepresentation] objectForKey:@"version"] integerValue]==2,"audio_load_action_persists_media_reference");
+    NSURL *savedURL=[NSURL fileURLWithPath:[directory stringByAppendingPathComponent:@"with-media.mxstudio"]];
+    BOOL saved=loaded && [self saveToURL:savedURL];
+    BOOL reopened=saved && [self openURL:savedURL];
+    smoke_check(reopened && audioUsable && [[[[project tracks] objectAtIndex:track] objectForKey:@"mediaPath"] isEqualToString:wave],
+        "audio_project_reload_reopens_referenced_media");
+
+    NSString *missing=[directory stringByAppendingPathComponent:@"never-created.wav"];
+    BOOL failedLoad=![self loadAudioURL:[NSURL fileURLWithPath:missing] forTrack:track];
+    smoke_check(failedLoad && !audioUsable && ![self renderAudioFrames:4096] &&
+        [[[[project tracks] objectAtIndex:track] objectForKey:@"mediaPath"] isEqualToString:wave],
+        "audio_failed_load_blocks_render_without_tone_fallback");
+    smoke_check(exported && [self loadAudioURL:[NSURL fileURLWithPath:wave] forTrack:track] && audioUsable,
+        "audio_successful_load_explicitly_recovers_blocked_track");
+    NSError *error=nil;
+    BOOL referenced=[project setMediaPath:missing forTrack:track error:&error];
+    NSURL *missingURL=[NSURL fileURLWithPath:[directory stringByAppendingPathComponent:@"missing-media.mxstudio"]];
+    BOOL missingWritten=referenced && [project writeToURL:missingURL error:&error];
+    BOOL missingOpened=missingWritten && [self openURL:missingURL];
+    smoke_check(missingOpened && !audioUsable &&
+        [[[[project tracks] objectAtIndex:track] objectForKey:@"mediaPath"] isEqualToString:missing] &&
+        ![self renderAudioFrames:4096],"audio_missing_saved_reference_retained_and_reported");
+    smoke_check(saved && [self openURL:savedURL] && audioUsable,"audio_valid_project_restores_configuration");
+
+    code=audio ? MXStudioAudioGetSnapshot(audio,&state) : kMXStudioAudioInvalidState;
+    smoke_check(!code && state.midiReady,"audio_virtual_midi_port_ready");
+    if (!code && state.midiReady) {
+        for (NSUInteger event=0;event<2;++event) {
+            uint64_t received=state.midiReceived, dropped=state.midiDropped;
+            [self injectMIDI:self];
+            for (unsigned attempt=0;attempt<2000;++attempt) {
+                [audioTimer fire];
+                code=MXStudioAudioGetSnapshot(audio,&state);
+                if (code || state.midiReceived>received) break;
+                usleep(1000); /* Bounded wait for the process-local CoreMIDI worker. */
+            }
+            smoke_check(!code && state.midiReceived>received && state.midiDropped==dropped,
+                event ? "audio_virtual_midi_note_off_callback_observed" : "audio_virtual_midi_note_on_callback_observed");
+            smoke_check([self renderAudioFrames:4096],"audio_render_after_control_thread_midi_processing");
+        }
+    }
+    code=audio ? MXStudioAudioGetSnapshot(audio,&state) : kMXStudioAudioInvalidState;
+    smoke_check(!code && !state.playing && !state.recording && state.playbackFramesCopied==0 && state.captureFramesCopied==0,
+        "audio_smoke_did_not_request_live_devices");
+    if (!code) {
+        NSDictionary *observation=@{@"schema_version":@1,@"kind":@"maclinx.studio.audio",
+            @"evidence":@"offline-api-state",@"rendered_frames":@(state.renderedFrames),
+            @"render_matches_configuration":@(state.renderMatchesConfiguration),
+            @"midi_received":@(state.midiReceived),@"midi_dropped":@(state.midiDropped),
+            @"playback_frames_copied":@(state.playbackFramesCopied),@"capture_frames_copied":@(state.captureFramesCopied),
+            @"device_io_requested":@NO,@"timer_callbacks":@(audioTicks)};
+        NSData *json=[NSJSONSerialization dataWithJSONObject:observation options:0 error:NULL];
+        smoke_check(json!=nil,"audio_observations_serializable");
+        if (json) { fputs("MACLINX_AUDIO ",stdout); fwrite([json bytes],1,[json length],stdout); fputc('\n',stdout); }
+    }
+}
 
 - (void)runSmoke
 {
@@ -736,8 +1250,10 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
             smoke_check(opened && [[project propertyListRepresentation] isEqual:saved] && !dirty,
                         "open_project_restores_saved_model");
             [saved release];
+            [self runAudioSmokeInDirectory:[NSString stringWithUTF8String:created]];
         }
     } @catch (id exception) { (void)exception; smoke_check(NO,"unexpected_exception"); }
+    smoke_check([self shutdownAudio],"audio_timer_invalidated_and_engine_released");
     [inspector orderOut:self]; [window orderOut:self];
     smokeCompleted = YES;
     printf("%s studio-app assertions=%u failures=%u\n",smokeFailures ? "FAIL" : "PASS",smokeChecks,smokeFailures);
@@ -766,6 +1282,7 @@ int main(int argc, char **argv)
     [NSApp setDelegate:controller];
     @try { [NSApp run]; }
     @catch (id exception) { (void)exception; ++smokeFailures; fputs("FAIL studio-app application_exception\n",stderr); }
+    if (![controller shutdownAudio]) { ++smokeFailures; fputs("FAIL studio-app audio_shutdown\n",stderr); }
     [NSApp setDelegate:nil]; [controller release]; [pool drain];
     if (smoke) alarm(0);
     return smokeFailures || (smoke && !smokeCompleted) ? 1 : 0;

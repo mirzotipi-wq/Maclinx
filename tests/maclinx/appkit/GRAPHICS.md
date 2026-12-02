@@ -11,13 +11,15 @@ binary was used.
 | Source | Behavior |
 | --- | --- |
 | `StudioApp.m` | Window/controller, track table, repeated-preview timeline, mixer, actions, model-backed files and bounded smoke assertions. |
-| `StudioProject.m` | Existing validated project model and property-list persistence, unchanged by this extension. |
+| `StudioProject.m` | Validated project model and property-list persistence; version 2 adds optional external media references. |
 | `StudioWaveform.c` | Existing sine generation and min/max envelope bins, reused unchanged. |
 | `StudioGraphics.c` | Visible interval selection and fixed-size RMS, peak and spectrum calculations. |
-| `StudioGraphicsView.m` | AppKit waveform/overview, hosted QuartzCore meter/spectrum layers and backing-coordinate observations. |
+| `StudioGraphicsView.m` | AppKit waveform/overview, hosted QuartzCore meter/spectrum layers, owned audio-buffer previews and backing-coordinate observations. |
 
-The Studio guest manifest compiles these five sources and links Foundation,
-CoreFoundation, AppKit, QuartzCore, CoreGraphics, Objective-C and libSystem.
+These five display/model sources use Foundation, CoreFoundation, AppKit,
+QuartzCore and CoreGraphics. The integrated Studio manifest additionally uses
+`../integration/StudioAudio.cpp` and the original AU/mixer helper sources, with
+their declared audio framework dependencies, Objective-C and libSystem.
 There are no new production framework APIs, dependency pins or host GUI adapters.
 
 ## Large timeline and synchronized views
@@ -44,18 +46,37 @@ Table selection, timeline highlight and signal-analysis selection share the
 same validated model and controller. Existing Save, Open and unsaved-change
 behavior remains in place; the new preview tiles are not added to project files.
 
-Each tile repeats the first 2,048 consecutive synthetic samples of its track.
+For generated tracks each tile repeats the first 2,048 consecutive synthetic samples.
 The ruler maps tile indices over project duration for a scrollable workspace.
 The repeated waveform is not an audio segment at that ruler position. It is a
 drawing fixture, not an audio-editing model or playback transport.
+Tracks with `mediaPath` show media placeholders instead of generated waveforms;
+they do not claim to display the decoded file at a timeline position.
 
 ## Signal preview and layer tree
 
-The selected track supplies frequency, gain, mute state and sample rate to the
-existing original sine helper. Its first 128 samples feed a fixed-size direct
-DFT, sample RMS and absolute peak. All calculations occur on the UI thread when
-selection or model data changes. They do not consume a capture stream or output
-device, and there is no animation timer or realtime scheduling claim.
+Before a current engine buffer exists, a generated track supplies frequency,
+gain, mute state and rate to the original sine helper. Its first 128 samples
+feed a fixed-size direct DFT, RMS and peak. A media reference has no generated
+replacement: its initial source label explicitly says no rendered buffer exists.
+
+The integrated app's 100 ms UI timer copies exactly 128 mono samples from the
+actual rendered stereo buffer, or from a frozen recording only after stop and
+callback drain. L/R are averaged for this display. `setAudioPreviewSamples:`
+copies into view-owned storage immediately; it retains no engine pointer. Its
+fixed count, finite input and source-label checks complete before publication;
+invalid input preserves the previous preview. The controller clears stale or
+blocked audio previews explicitly. Selection/model refreshes still update the
+generated view before a subsequent actual-buffer timer update.
+
+An actual mix may exceed the original helper's [-2,2] input bound. The view
+computes peak/RMS from the original finite float samples using double arithmetic
+and scales only its waveform/DFT input to fit the display range. It reports the
+scale factor; spectrum amplitudes displayed in the layers use that same factor.
+The audio buffer is unchanged and there is no limiter or audio normalization.
+Generated data, rendered mix, stopped captured input and the original amplitude
+validation fixture each have distinct source labels. All these calculations
+remain on the UI thread; the timer provides no realtime deadline guarantee.
 
 For sample rate `Fs`, spectrum bin `k` represents `k * Fs / 128`, for bins 0
 through 64. Amplitudes use `1/128` scaling at DC/Nyquist and `2/128` elsewhere.
@@ -70,8 +91,9 @@ layers: peak, RMS and 65 spectrum bins. The root is supplied before enabling
 `wantsLayer`; the hosting child has no custom `drawRect:` or child NSViews.
 `CATransaction` updates frames, colors, opacity and scale with implicit actions
 disabled. Signal layers use opacity 0.85, making compositing part of the requested
-rendering workload. Values above 1 change peak color, while a scale up to 2
-matches the model's gain range. Invalid analysis hides the signal bars.
+rendering workload. Original peak values above 1 change peak color. The meter
+range is 0–2 before the explicitly reported display scaling. Invalid analysis
+hides the signal bars.
 
 If the requested layer APIs cannot prepare the tree, the view reports the
 unavailable or exception state and the layer-model smoke assertion fails. It
@@ -92,7 +114,8 @@ Smoke mode emits one `MACLINX_GRAPHICS` JSON record after the graphics assertion
 It records schema/kind, analysis validity, preview RMS/peak, layer state/count,
 `layer_evidence: "model-state-only"`, observed backing scale and dimensions,
 roundtrip dimensions, drawing counts, viewport updates, document size and tile
-counts. Nonfinite numeric observations serialize as null. The record contains
+counts. It also records the preview source, whether it came from a supplied
+audio buffer, copied-buffer update count and display scale. Nonfinite numeric observations serialize as null. The record contains
 no FPS, timing deadline, dropped-frame, GPU, display-link or performance metric.
 
 Runtime assertions added to the existing bounded smoke sequence cover:
@@ -109,6 +132,9 @@ Runtime assertions added to the existing bounded smoke sequence cover:
 These assertions complement the existing menu, responder, mixer, window, panel
 and model-backed file checks. The 30-second internal watchdog remains in force;
 timeout is an incomplete operation, not proof of deadlock.
+Wave 10 preserves every graphics assertion and adds actual rendered-buffer
+preview checks plus a clearly labeled original constant-amplitude fixture that
+tests display scaling and rejection without overwriting the last copied data.
 
 ## Portable checks and strict compilation
 
@@ -185,4 +211,6 @@ privileges, real window server/display configuration and identified graphics
 dependencies. Run the registered `studio --smoke` lane and preserve its required
 PASS marker and JSON observations. Only then add separate captures and measured
 frame timing, retaining the distinction between AppKit bitmap drawing, layer
-presentation and GPU execution. AU/audio streaming integration is separate work.
+presentation and GPU execution. The integrated AU/audio paths are now present
+in the source; their GUI, service and hardware execution remains separate from
+the portable graphics-helper evidence described above.

@@ -52,7 +52,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Recorded actual fork baseline 54f6d47b, master branch and 158 pinned submodule origins; no assumption of equality with upstream."
     },
     {
       "id": "WP002",
@@ -62,7 +62,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Inspected existing Linux source/DEB/WebKit workflows and missing local SDK/build prerequisites; later gates record actual build results."
     },
     {
       "id": "WP003",
@@ -72,7 +72,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Mapped inherited loader, dyld, Darwin/Mach, Objective-C and dispatch ownership; retained mature implementations."
     },
     {
       "id": "WP004",
@@ -82,7 +82,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Reviewed default PulseAudio and opt-in native PipeWire backend boundaries, geometry, clocks and listener lifetime defects."
     },
     {
       "id": "WP005",
@@ -92,7 +92,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Mapped AudioToolbox converters/files/queues/component manager and AudioUnit re-export/selector layering."
     },
     {
       "id": "WP006",
@@ -102,7 +102,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Identified generic CoreMIDI scaffold and missing typed MIDI1 service/packet ABI before Wave07 implementation."
     },
     {
       "id": "WP007",
@@ -112,7 +112,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Reviewed CF/Foundation and Cocotron AppKit ownership and source dependencies, including the undo zero-limit defect."
     },
     {
       "id": "WP008",
@@ -122,7 +122,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Mapped CoreGraphics/QuartzCore/OpenGL/CoreVideo/Metal source and existing graphics pacing tests; no rendered-output claim."
     },
     {
       "id": "WP009",
@@ -132,7 +132,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Inspected actual arithmetic/realFFT kernels and generic complex/double/window/vForce/BLAS/LAPACK gaps."
     },
     {
       "id": "WP010",
@@ -142,137 +142,137 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_01.md"
       ],
-      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+      "outcome": "Identified AV requested-PCM fallthrough and media timing/buffer dependencies; produced 37-subsystem inventory and graph."
     },
     {
       "id": "WP011",
       "wave": 2,
       "title": "Thin Mach-O metadata and bounds",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Bounded thin Mach-O metadata parser handles32/64-bit and byte-order variants with structured malformed-input errors."
     },
     {
       "id": "WP012",
       "wave": 2,
       "title": "Universal slices, dependencies and symbol evidence",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Universal slice selection, dependencies/rpaths and classic public strong/weak symbol metadata tested; no dyld emulation."
     },
     {
       "id": "WP013",
       "wave": 2,
       "title": "Synthetic malformed-image regression fixtures",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Original malformed/truncated/fat-image fixtures pin parser bounds and offsets; proprietary applications were not inputs."
     },
     {
       "id": "WP014",
       "wave": 2,
       "title": "Captured dyld, ObjC and crash classification",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Captured dyld/ObjC/stub/IPC/crash log classification and actionable source-line evidence tested."
     },
     {
       "id": "WP015",
       "wave": 2,
       "title": "Explicit framework/thread event records",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Original opt-in initialization/thread events and timing observations tested without production instrumentation."
     },
     {
       "id": "WP016",
       "wave": 2,
       "title": "Evidence-based log regression comparison",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Evidence-aware observation deltas preserve changed failure details; incomplete logs do not establish fixes."
     },
     {
       "id": "WP017",
       "wave": 2,
       "title": "Actual PCM WAV analysis",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Actual integer/float WAV measurements, finite checks and frame/level summaries tested against original sample fixtures."
     },
     {
       "id": "WP018",
       "wave": 2,
       "title": "Callback timing analysis",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Callback interval/frame-count analysis tested; requested buffer periods are not measured physical latency."
     },
     {
       "id": "WP019",
       "wave": 2,
       "title": "Deterministic audio diagnostic fixtures",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Deterministic generated signal/corruption/continuity cases validate diagnostic math, not a live audio backend."
     },
     {
       "id": "WP020",
       "wave": 2,
       "title": "Capability schema, graph and priority/delta reporting",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_02.md"
       ],
-      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+      "outcome": "Ten-state contextual schema, graph/delta validation and transparent dependency/readiness priority ranking pass regression tests."
     },
     {
       "id": "WP021",
       "wave": 3,
       "title": "Compiled original Mach-O artifact",
-      "status": "validated",
+      "status": "compiled-linked-metadata-validated",
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Original four Mach-O objects, two dylibs and one executable built; no guest execution."
     },
     {
       "id": "WP022",
       "wave": 3,
       "title": "Dynamic dependency and weak-symbol probe",
-      "status": "validated",
+      "status": "compiled-linked-metadata-validated",
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Original constructor/weak-import/rpath fixtures link and their metadata matches LLVM; runtime binding remains untested."
     },
     {
       "id": "WP023",
       "wave": 3,
       "title": "Mach-O diagnostic integration regression",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "33 independent compiled-fixture metadata assertions pass across25 build/check stages."
     },
     {
       "id": "WP024",
@@ -282,7 +282,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Original Objective-C class/category/protocol contracts compile through actual source SDK; guest assertions did not execute."
     },
     {
       "id": "WP025",
@@ -292,7 +292,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Autorelease/ownership/exception assertions compile in the original runtime probe; behavior awaits a runnable guest."
     },
     {
       "id": "WP026",
@@ -302,17 +302,17 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Original pthread/dispatch lifecycle and synchronization probes compile; timeouts are not proof of deadlock."
     },
     {
       "id": "WP027",
       "wave": 3,
       "title": "Loader native regression integration",
-      "status": "validated",
+      "status": "validated-host-production",
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Actual inherited loader slice, mapping, stack, socket, fork, CPU and path helpers run in the Linux lane."
     },
     {
       "id": "WP028",
@@ -322,27 +322,27 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Original Mach port/message contract program compiles; no guest Mach service assertion executed."
     },
     {
       "id": "WP029",
       "wave": 3,
       "title": "Guest runtime prerequisite reporting",
-      "status": "validated",
+      "status": "validated-host-tools",
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Read-only preflight and staged builder distinguish missing prerequisites, compile/link/sign/run and fresh artifact verification."
     },
     {
       "id": "WP030",
       "wave": 3,
       "title": "Reproducible targeted Linux build and CI foundation",
-      "status": "validated",
+      "status": "validated-host-build",
       "evidence": [
         "docs/maclinx/waves/WAVE_03.md"
       ],
-      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+      "outcome": "Native-only SDK guard and explicit pinned upstream URLs enable loader/launcher/buildtools; Linux contract CI added beside full build."
     },
     {
       "id": "WP031",
@@ -352,7 +352,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Original collection copy/ownership/invalid-input assertions compile/link against identified real libraries; not executed."
     },
     {
       "id": "WP032",
@@ -362,7 +362,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Original Unicode/immutable/mutable string assertions compile/link; no guest Unicode or locale qualification."
     },
     {
       "id": "WP033",
@@ -372,7 +372,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Original XML/binary property-list round-trip and invalid-value contracts compile/link; runtime pending."
     },
     {
       "id": "WP034",
@@ -382,7 +382,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Original bundle metadata/resource fixture compiles/links; placeholder executable is metadata-only and never run."
     },
     {
       "id": "WP035",
@@ -392,7 +392,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Notification delivery/removal/reentrant behavior contracts compile/link; no guest callback assertion ran."
     },
     {
       "id": "WP036",
@@ -402,7 +402,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Run-loop/timer lifecycle and bounded-wait assertions compile/link; actual run-loop scheduling remains pending."
     },
     {
       "id": "WP037",
@@ -412,7 +412,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Operations/dependencies/cancellation, condition synchronization and private defaults-domain contracts compile/link."
     },
     {
       "id": "WP038",
@@ -422,7 +422,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Original undo/document-state regression retains strict zero-limit history expectation; demonstrated inherited dependency defect remains unpatched."
     },
     {
       "id": "WP039",
@@ -432,7 +432,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Original CF callback collection/ownership, UTF-8/UTF-16, data, property-list and absolute/calendar-time contracts compile/link against real older libraries; guest assertions remain unexecuted."
     },
     {
       "id": "WP040",
@@ -442,7 +442,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_04.md"
       ],
-      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+      "outcome": "Source-SDK and identified older-release links recorded; bounded guest setup attempt fails before any assertions."
     },
     {
       "id": "WP041",
@@ -452,7 +452,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Original NSApplication lifecycle, window and startup smoke assertions compile/link; no GUI appeared in this environment."
     },
     {
       "id": "WP042",
@@ -462,7 +462,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Original scrollable track list and timeline compile/link; later Wave08 adds synchronized4096-tile drawing."
     },
     {
       "id": "WP043",
@@ -472,7 +472,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Mixer gain sliders and custom pan controls bind to the original model; interaction assertions remain unexecuted."
     },
     {
       "id": "WP044",
@@ -482,27 +482,27 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Original menus, actions and keyboard shortcuts compile/link; no keyboard-event delivery validated."
     },
     {
       "id": "WP045",
       "wave": 5,
       "title": "Panels, resize and split-view contracts",
-      "status": "compiled-linked-runtime-blocked",
+      "status": "partial-runtime-blocked",
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Panel and resize smoke coverage compiles/links. NSSplitView integration was not implemented; split-view contracts remain a named gap."
     },
     {
       "id": "WP046",
       "wave": 5,
       "title": "Waveform drawing and rendering fixtures",
-      "status": "compiled-linked-runtime-blocked",
+      "status": "validated-host-helper-guest-blocked",
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Shared original waveform helper passes93697 checks; actual AppKit drawing/rendered pixels remain unexecuted."
     },
     {
       "id": "WP047",
@@ -512,7 +512,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Strict versioned project model, bounded regular-file reads and atomic save/reload probe compile/link; guest I/O assertions pending."
     },
     {
       "id": "WP048",
@@ -522,27 +522,27 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Original responder/first-responder/focus smoke assertions compile/link; native window-system behavior remains pending."
     },
     {
       "id": "WP049",
       "wave": 5,
       "title": "Guest GUI build/run manifest",
-      "status": "compiled-linked-runtime-blocked",
+      "status": "compiled-linked-packaging-validated",
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Fresh genuine Mach-O .app packaging and actual ad hoc signature/page verification pass; packaging is not application execution."
     },
     {
       "id": "WP050",
       "wave": 5,
       "title": "Desktop integration evidence and blockers",
-      "status": "compiled-linked-runtime-blocked",
+      "status": "reviewed-with-runtime-blockers",
       "evidence": [
         "docs/maclinx/waves/WAVE_05.md"
       ],
-      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
+      "outcome": "Peer-reviewed GUI/model/waveform/packaging corrections recorded; missing guest/display prerequisites carried to downstream waves."
     },
     {
       "id": "WP051",
@@ -552,7 +552,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "Actual PA/PW PCM helpers validate ASBD/storage/rates and byte-safe8/16/24/32-bit signedness; strict changed sources and current CoreAudio link pass."
     },
     {
       "id": "WP052",
@@ -562,7 +562,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "PW advertised/requested64\u20134096-frame geometry and active renegotiation are checked; no hardware buffer-size acceptance measured."
     },
     {
       "id": "WP053",
@@ -572,7 +572,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "PW software progress uses frame units/furthest endpoint and stopped queries reject invalid state; no hardware-clock correlation."
     },
     {
       "id": "WP054",
@@ -582,7 +582,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "PA immediate/asynchronous startup failures propagate, output is cleared and stopped streams detach; live teardown/disconnection unqualified."
     },
     {
       "id": "WP055",
@@ -592,7 +592,7 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "Shared listener ownership, reentrant removal and allocation-free retirement pass actual registry tests; reproduced lifetime/allocation regressions fixed."
     },
     {
       "id": "WP056",
@@ -602,47 +602,47 @@
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "Actual inherited ring/mixer tests pass; capture scratch allocation moved off callback path; no whole-backend realtime certification."
     },
     {
       "id": "WP057",
       "wave": 6,
       "title": "Device/format/backend test registration",
-      "status": "validated-host-guest-blocked",
+      "status": "validated-host-scripts",
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "Actual inherited HAL runner/UID/latency/rate scripts gained strict completion and owned cleanup;13 isolated script regressions test result handling."
     },
     {
       "id": "WP058",
       "wave": 6,
       "title": "PCM continuity and callback matrix",
-      "status": "validated-host-guest-blocked",
+      "status": "prepared-live-validation-blocked",
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "Deterministic PCM/continuity and rate/buffer probes prepared; native helper matrix is not live sustained playback, latency or drift evidence."
     },
     {
       "id": "WP059",
       "wave": 6,
       "title": "Virtual-server and hardware prerequisite evidence",
-      "status": "validated-host-guest-blocked",
+      "status": "blocked-environment",
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "No operational guest/audio server or /dev/snd device; virtual-server/hardware measurements were not executed."
     },
     {
       "id": "WP060",
       "wave": 6,
       "title": "CoreAudio integration review and measured limits",
-      "status": "validated-host-guest-blocked",
+      "status": "compiled-linked-reviewed",
       "evidence": [
         "docs/maclinx/waves/WAVE_06.md"
       ],
-      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
+      "outcome": "All 19 current default CoreAudio units link with real lower libraries; five optional PW units strictly compile. Review/limits retained; hardware qualification pending."
     },
     {
       "id": "WP061",
@@ -948,81 +948,113 @@
       "id": "WP091",
       "wave": 10,
       "title": "Studio reference workload packaging",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-packaging-validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_10.md",
+        "docs/maclinx/evidence/WAVE_10_BUILD.json"
+      ],
+      "outcome": "Extended and packaged the original ten-source Studio Mach-O app; strict compile, real-library link, ad hoc signing and actual page-signature verification pass. GUI execution remains blocked."
     },
     {
       "id": "WP092",
       "wave": 10,
       "title": "Original AU/MIDI/offline PCM pipeline",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-helper-guest-blocked",
+      "evidence": [
+        "tests/maclinx/integration/STUDIO_AUDIO.md",
+        "docs/maclinx/evidence/WAVE_10_AUDIO.md",
+        "docs/maclinx/evidence/WAVE_10_DSP.md"
+      ],
+      "outcome": "Connected the original public AU host, file import/export, bounded queue playback/capture and process-local MIDI in StudioAudio. Shared mix and copy helpers pass native/sanitized tests; public-framework engine assertions are compiled/linked but unexecuted."
     },
     {
       "id": "WP093",
       "wave": 10,
       "title": "Mach-O compile/link and runtime stages",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/evidence/WAVE_10_BUILD.json"
+      ],
+      "outcome": "Strictly compiled/linked the ten-source app, six-source genuine engine CLI and two-source project probe with actual SDK/libraries; verified source hashes and kept guest execution false. No substitute native application was used."
     },
     {
       "id": "WP094",
       "wave": 10,
       "title": "Document reload and export validation",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/evidence/WAVE_10_DESKTOP.md",
+        "tests/maclinx/integration/studio_integration_probe.cpp"
+      ],
+      "outcome": "Added versioned immutable media references, missing-media failure preservation, XML-size guard and original document/export/reopen/headroom assertions. Model and real-engine probes compile/link; their Foundation/audio guest assertions remain pending."
     },
     {
       "id": "WP095",
       "wave": 10,
       "title": "Integrated Linux test execution",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-tests",
+      "evidence": [
+        "docs/maclinx/evidence/WAVE_10_BUILD.json",
+        "docs/maclinx/BUILD_STATUS.md"
+      ],
+      "outcome": "All 32 integrated Linux CTest entries and 151 Python tests pass locally with actual signer/checker enabled; 25 original Mach-O fixture stages and 33 metadata checks pass. Prior exact-source GitHub lane is green; final-source CI is attached to the published commit."
     },
     {
       "id": "WP096",
       "wave": 10,
       "title": "Independent review and regression correction",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "reviewed-corrected-and-built",
+      "evidence": [
+        "docs/maclinx/evidence/WAVE_10_REVIEW.md",
+        "docs/maclinx/evidence/WAVE_10_DSP_REVIEW.md"
+      ],
+      "outcome": "Independent reviews corrected temporary-file ownership, serialized XML expansion and receipt-versus-applied MIDI races; clarified queue priming counters. Final strict builds and actual shared-helper regressions pass without removing prior assertions."
     },
     {
       "id": "WP097",
       "wave": 10,
       "title": "Capability evidence and priority refresh",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-inventory",
+      "evidence": [
+        "tools/compatibility/inventory/capabilities.json",
+        "docs/maclinx/COMPATIBILITY_MATRIX.md",
+        "docs/maclinx/FRAMEWORK_DEPENDENCIES.md"
+      ],
+      "outcome": "Reconciled all 37 representative capabilities, including Studio implementation and real dependencies; refreshed native/compile/link contexts, graph and priority output without asserting guest compatibility percentages."
     },
     {
       "id": "WP098",
       "wave": 10,
       "title": "Ten-wave/100-assignment reconciliation",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "reconciled-with-explicit-blockers",
+      "evidence": [
+        "docs/maclinx/ASSIGNMENTS.json",
+        "docs/maclinx/WORK_PACKAGE_RECONCILIATION.md"
+      ],
+      "outcome": "Checked 100 unique packages in ten ordered groups of ten, each with a specific outcome and evidence. Completed assessment is distinct from blocked guest/hardware acceptance; no fabricated independent-agent count."
     },
     {
       "id": "WP099",
       "wave": 10,
       "title": "Provenance, limitations and durable handoff",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "documented-verified-boundaries",
+      "evidence": [
+        "docs/maclinx/HANDOFF.md",
+        "docs/maclinx/KNOWN_LIMITATIONS.md",
+        "docs/maclinx/PUBLIC_SOURCE_REGISTRY.md"
+      ],
+      "outcome": "Published architecture, source registry, matrix, known limitations, build status, decisions, ordered roadmap, 15-field wave reports and exact-source handoff. No proprietary app input, restricted source or runtime support claim was introduced."
     },
     {
       "id": "WP100",
       "wave": 10,
       "title": "Coherent commits and default-branch publication",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "published-default-branch",
+      "evidence": [
+        "docs/maclinx/HANDOFF.md",
+        "docs/maclinx/evidence/WAVE_10_BUILD.json"
+      ],
+      "outcome": "The integration source snapshot is the commit containing this record on master. Campaign changes are published as coherent fast-forward commits; authenticated Git Data publication verifies exact tree equality and preserves all submodule pins."
     }
   ]
 }

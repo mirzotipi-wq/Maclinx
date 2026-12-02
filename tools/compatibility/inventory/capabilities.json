@@ -369,12 +369,19 @@
           "kind": "build",
           "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
           "detail": "Original five-source Studio drawing/layer/scroll/backing workload compiles and links; helpers pass native tests, no AppKit execution."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_10_BUILD.json",
+          "detail": "Original Studio and genuine engine integration probe compile/link their public API calls. Application helper tests do not establish framework runtime behavior."
         }
       ],
       "existing_tests": [
         "tests/appkit-app-api-compat.m",
         "tests/maclinx/graphics/studio_graphics_contracts.c",
-        "tests/maclinx/appkit/StudioGraphicsView.m"
+        "tests/maclinx/appkit/StudioGraphicsView.m",
+        "tests/maclinx/integration/studio_integration_probe.cpp",
+        "tests/maclinx/appkit/StudioApp.m"
       ],
       "missing_tests": [
         "Interactive GUI and document behavior through Maclinx"
@@ -680,10 +687,17 @@
           "kind": "build",
           "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
           "detail": "All 32 current AudioToolbox translation units compile and framework links with current CoreAudio/native bridges plus identified older lower dependencies. No guest behavior inferred."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_10_BUILD.json",
+          "detail": "Original Studio and genuine engine integration probe compile/link their public API calls. Application helper tests do not establish framework runtime behavior."
         }
       ],
       "existing_tests": [
-        "tests/coreaudio/test_audiofile.c"
+        "tests/coreaudio/test_audiofile.c",
+        "tests/maclinx/integration/studio_integration_probe.cpp",
+        "tests/maclinx/appkit/StudioApp.m"
       ],
       "missing_tests": [
         "File decode/encode round trips and exact frame accounting"
@@ -727,11 +741,18 @@
           "kind": "build",
           "path": "docs/maclinx/evidence/WAVE_07_BUILD.json",
           "detail": "All 32 current AudioToolbox translation units compile and framework links with current CoreAudio/native bridges plus identified older lower dependencies. No guest behavior inferred."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_10_BUILD.json",
+          "detail": "Original Studio and genuine engine integration probe compile/link their public API calls. Application helper tests do not establish framework runtime behavior."
         }
       ],
       "existing_tests": [
         "tests/coreaudio/test_hal_rate_follow.c",
-        "tests/coreaudio/test_hal_rate_follow.sh"
+        "tests/coreaudio/test_hal_rate_follow.sh",
+        "tests/maclinx/integration/studio_integration_probe.cpp",
+        "tests/maclinx/appkit/StudioApp.m"
       ],
       "missing_tests": [
         "Execute queue lifecycle/drain/captured-PCM tests in matching guest with sound server"
@@ -1586,38 +1607,78 @@
       "id": "studio.reference",
       "framework": "Maclinx Studio Reference Workload",
       "subsystem": "Original multi-framework integration workload",
-      "status": "missing",
+      "status": "partially-implemented",
       "evidence": [
         {
           "kind": "documentation",
           "path": "docs/maclinx/ARCHITECTURE.md",
           "detail": "Wave 01 scoped source review: Original multi-framework integration workload. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "source-inspection",
+          "path": "tests/maclinx/integration/StudioAudio.cpp",
+          "detail": "Original application uses public AudioUnit, AudioToolbox and CoreMIDI with bounded media, transactional render, preallocated queues and explicit lifecycle errors."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_10_BUILD.json",
+          "detail": "Ten-source Studio, six-source engine CLI and two-source model probe strictly compile/link against identified real libraries; app signing and actual page-signature verification pass. No guest assertion ran."
+        },
+        {
+          "kind": "test",
+          "path": "docs/maclinx/waves/WAVE_10.md",
+          "detail": "Actual shared Studio mix/meter and copy helpers pass 41,216 and 49,735 checks normally and with ASan/UBSan. This is native helper evidence, not AudioUnit/AudioQueue or GUI execution."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/maclinx/appkit/StudioApp.m",
+        "tests/maclinx/appkit/StudioProjectProbe.m",
+        "tests/maclinx/integration/studio_integration_probe.cpp",
+        "tests/maclinx/integration/studio_mix_tests.cpp",
+        "tests/maclinx/integration/studio_audio_buffers.cpp",
+        "tests/maclinx/graphics/studio_graphics_contracts.c"
+      ],
       "missing_tests": [
-        "Mach-O linked workload and execution through Maclinx"
+        "Execute genuine Studio and engine CLI assertions in a coherent matching guest",
+        "Displayed GUI/document/media behavior and actual public-AU PCM round trips",
+        "AudioQueue callback/drain and captured output with named server/device conditions"
       ],
       "dependencies": [
         "desktop.appkit",
-        "audio.graph",
+        "graphics.ca",
+        "audio.au",
+        "audio.files",
+        "audio.queues",
         "audio.musicdevice",
-        "midi.services",
-        "dsp.vdsp",
-        "media.time"
+        "midi.services"
       ],
       "estimated_complexity": "large",
       "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
-      "strategy": "Build original Mach-O API validation workload with explicit step results and document/audio round trips.",
+      "strategy": "Run the compiled original multi-framework workload in a coherent guest, then qualify display and actual captured PCM; retain compact engine limits and explicit failures.",
       "priority": {
         "audio_importance": 5,
         "startup_importance": 3,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 4,
         "regression_risk": 5,
         "complexity": 4
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "behavior-validated",
+          "context": "linux-host",
+          "command": "ctest --test-dir BUILD --output-on-failure -R studio_",
+          "evidence": "docs/maclinx/evidence/WAVE_10_BUILD.json",
+          "scope": "Only the shared waveform, graphics, mix/meter and callback-copy helpers execute natively; no framework/GUI substitution."
+        },
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "python3 tools/compatibility/studio.py --build-dir OUTPUT --guest-root ACTUAL_LINK_ROOT --signer SIGNER --signature-checker CHECKER",
+          "evidence": "docs/maclinx/evidence/WAVE_10_BUILD.json",
+          "scope": "Ten-source genuine Mach-O app, real-library link, packaging and verified ad hoc page signature; guest execution absent."
+        }
+      ]
     }
   ]
 }

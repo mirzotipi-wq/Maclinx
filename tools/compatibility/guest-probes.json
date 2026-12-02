@@ -78,17 +78,26 @@
         "tests/maclinx/appkit/StudioProject.m",
         "tests/maclinx/appkit/StudioWaveform.c",
         "tests/maclinx/appkit/StudioGraphics.c",
-        "tests/maclinx/appkit/StudioGraphicsView.m"
+        "tests/maclinx/appkit/StudioGraphicsView.m",
+        "tests/maclinx/integration/StudioAudio.cpp",
+        "tests/maclinx/integration/StudioMix.c",
+        "tests/maclinx/audiounit/OriginalDSP.cpp",
+        "tests/maclinx/audiounit/OriginalAU.cpp",
+        "tests/maclinx/audiounit/OriginalAUHost.cpp"
       ],
       "frameworks": [
         "Foundation",
         "CoreFoundation",
         "AppKit",
         "QuartzCore",
-        "CoreGraphics"
+        "CoreGraphics",
+        "AudioToolbox",
+        "CoreAudio",
+        "CoreMIDI"
       ],
       "libraries": [
-        "objc"
+        "objc",
+        "c++"
       ],
       "arguments": [
         "--smoke"
@@ -350,6 +359,26 @@
         "objc"
       ],
       "success_marker": "PASS reader-pcm-contracts checks="
+    },
+    "studio-integration": {
+      "sources": [
+        "tests/maclinx/integration/StudioAudio.cpp",
+        "tests/maclinx/integration/StudioMix.c",
+        "tests/maclinx/audiounit/OriginalDSP.cpp",
+        "tests/maclinx/audiounit/OriginalAU.cpp",
+        "tests/maclinx/audiounit/OriginalAUHost.cpp",
+        "tests/maclinx/integration/studio_integration_probe.cpp"
+      ],
+      "frameworks": [
+        "AudioToolbox",
+        "CoreAudio",
+        "CoreMIDI",
+        "CoreFoundation"
+      ],
+      "libraries": [
+        "c++"
+      ],
+      "success_marker": "\"schema\":\"maclinx.studio.integration.runtime.v1\",\"stage\":\"runtime\",\"result\":\"passed\""
     }
   }
 }
