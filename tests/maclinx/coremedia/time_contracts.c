@@ -114,6 +114,55 @@ static void focused(void)
     check(same_value(CMTimeAbsoluteValue(CMTimeMake(INT64_MIN,2)),
                      CMTimeMake(INT64_C(4611686018427387904),1)),"absolute_negative_limit");
 }
+static void seconds_rounding(void)
+{
+    // Original cases from the public constructor contract: a changed seconds
+    // round trip must carry HasBeenRounded, including loss in multiplication.
+    // https://developer.apple.com/documentation/coremedia/cmtimemakewithseconds(_:preferredtimescale:)
+    const struct {
+        double seconds;
+        int32_t requested_scale;
+        int64_t value;
+        int32_t scale;
+        int rounded;
+        const char *name;
+    } cases[]={
+        {0x1.ffffffffffff6p+47,3,INT64_C(844424930131967),3,1,"seconds.product_precision_positive"},
+        {-0x1.ffffffffffff6p+47,3,-INT64_C(844424930131967),3,1,"seconds.product_precision_negative"},
+        {0x1.ffffffffffff6p+47,32,INT64_C(9007199254740982),32,0,"seconds.exact_large_positive"},
+        {-0x1.ffffffffffff6p+47,32,-INT64_C(9007199254740982),32,0,"seconds.exact_large_negative"},
+        {1.75,1,1,1,1,"seconds.truncate_positive"},
+        {-1.75,1,-1,1,1,"seconds.truncate_negative"},
+        {0.07,100,7,100,1,"seconds.preserve_truncation_flag"},
+        {-0.07,100,-7,100,1,"seconds.preserve_negative_truncation_flag"},
+        {0x1p-1074,1,0,1,1,"seconds.subnormal_positive"},
+        {-0x1p-1074,1,0,1,1,"seconds.subnormal_negative"},
+        {1.0,INT32_MAX,INT32_MAX,INT32_MAX,0,"seconds.maximum_scale_exact"},
+        {-1.0,INT32_MAX,-INT32_MAX,INT32_MAX,0,"seconds.maximum_scale_negative_exact"},
+        {0.5,INT32_MAX,INT32_MAX/2,INT32_MAX,1,"seconds.maximum_scale_fraction"},
+        {-0.5,INT32_MAX,-(INT32_MAX/2),INT32_MAX,1,"seconds.maximum_scale_negative_fraction"},
+        {0x1p+62,3,INT64_C(4611686018427387904),1,0,"seconds.odd_scale_overflow_reduction"},
+        {-0x1p+63,INT32_MAX,INT64_MIN,1,0,"seconds.maximum_scale_overflow_reduction"},
+    };
+    for (size_t i=0;i<sizeof(cases)/sizeof(*cases);++i) {
+        CMTime actual=CMTimeMakeWithSeconds(cases[i].seconds,cases[i].requested_scale);
+        CMTime expected=CMTimeMake(cases[i].value,cases[i].scale);
+        if (cases[i].rounded) expected.flags|=kCMTimeFlags_HasBeenRounded;
+        equal_time(actual,expected,cases[i].name);
+        check(CMTimeGetSeconds(actual)==cases[i].seconds || CMTIME_HAS_BEEN_ROUNDED(actual),
+              "seconds.changed_round_trip_is_marked");
+        equal_time(CMTimeMultiply(actual,1),expected,"seconds.rounding_flag_survives_multiply");
+    }
+    equal_time(CMTimeMakeWithSeconds(1.0,0),kCMTimeInvalid,"seconds.zero_scale_invalid");
+    equal_time(CMTimeMakeWithSeconds(1.0,INT32_MIN),kCMTimeInvalid,"seconds.negative_scale_invalid");
+    equal_time(CMTimeMakeWithSeconds(INFINITY,INT32_MAX),kCMTimePositiveInfinity,"seconds.positive_infinity");
+    equal_time(CMTimeMakeWithSeconds(-INFINITY,INT32_MAX),kCMTimeNegativeInfinity,"seconds.negative_infinity");
+    // Preserve the existing NaN quirk documented beside CMTimeMakeWithSeconds.
+    CMTime nan=CMTimeMake(INT64_MIN,600);
+    nan.flags|=kCMTimeFlags_HasBeenRounded;
+    equal_time(CMTimeMakeWithSeconds(NAN,600),nan,"seconds.quirk_nan_preserved");
+    equal_time(CMTimeMakeWithSeconds(NAN,0),kCMTimeInvalid,"seconds.nan_invalid_scale");
+}
 static void numeric_oracle(void)
 {
     const int64_t values[]={0,1,-1,INT64_MAX,INT64_MIN,INT64_MAX-1,INT64_MIN+1,
@@ -219,7 +268,7 @@ static void ranges_and_mappings(void)
 }
 int main(void)
 {
-    focused(); special_values(); ranges_and_mappings(); numeric_oracle();
+    focused(); seconds_rounding(); special_values(); ranges_and_mappings(); numeric_oracle();
     printf("%s coremedia-time assertions=%u failures=%u\n",failures ? "FAIL" : "PASS",checks,failures);
     return failures ? 1 : 0;
 }

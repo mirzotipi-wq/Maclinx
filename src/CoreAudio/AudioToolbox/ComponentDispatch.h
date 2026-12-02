@@ -21,15 +21,31 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #define _COMPONENT_DISPATCH_H
 #include "AudioComponentManager.h"
 #include <CarbonCore/Components.h>
+#include <cstring>
+#include <type_traits>
 
 template <typename First, typename... Rest>
 void assignParams(ComponentParameters* cp, size_t totalArgs, size_t argumentIndex, First arg, Rest... rest)
 {
 #if __LP64__
-    cp->params[argumentIndex] = long(arg);
+    long& parameter = cp->params[argumentIndex];
 #else
-    cp->params[totalArgs - argumentIndex - 1] = long(arg);
+    long& parameter = cp->params[totalArgs - argumentIndex - 1];
 #endif
+    if constexpr (std::is_floating_point<First>::value)
+    {
+        static_assert(sizeof(First) <= sizeof(parameter),
+            "Floating-point component argument exceeds one parameter slot");
+        // ComponentParameters contains the caller's argument data in long-sized
+        // slots. Preserve the floating-point representation, not its integer
+        // conversion; zero any unused slot bytes without type-punning.
+        // https://developer.apple.com/documentation/coreservices/componentparameters/1516563-params
+        // https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/Carbon64BitGuide/OtherAPIChanges/OtherAPIChanges.html
+        parameter = 0;
+        std::memcpy(&parameter, &arg, sizeof(arg));
+    }
+    else
+        parameter = long(arg);
 
     if constexpr (sizeof...(Rest) > 0)
         assignParams(cp, totalArgs, argumentIndex+1, rest...);

@@ -29,9 +29,22 @@ OSStatus AudioConverterNew(const AudioStreamBasicDescription* inSourceFormat, co
 	return AudioConverter::create(inSourceFormat, inDestinationFormat, (AudioConverter**)outAudioConverter);
 }
 
-OSStatus AudioConverterNewSpecific(const AudioStreamBasicDescription* inSourceFormat, const AudioStreamBasicDescription* inDestinationFormat, UInt32 inNumberClassDescriptions, const AudioClassDescription* nClassDescriptions, AudioConverterRef* outAudioConverter)
+OSStatus AudioConverterNewSpecific(const AudioStreamBasicDescription* inSourceFormat, const AudioStreamBasicDescription* inDestinationFormat, UInt32 inNumberClassDescriptions, const AudioClassDescription* inClassDescriptions, AudioConverterRef* outAudioConverter)
 {
-	// FIXME
+	if (inNumberClassDescriptions)
+	{
+		if (!outAudioConverter)
+			return paramErr;
+		*outAudioConverter = nullptr;
+		if (!inSourceFormat || !inDestinationFormat || !inClassDescriptions)
+			return paramErr;
+
+		// Explicit class descriptions constrain codec selection. The current
+		// factory has only format-based FFmpeg lookup, with no class-to-codec
+		// mapping or AudioCodec component dispatch. Do not substitute its default.
+		// https://developer.apple.com/documentation/audiotoolbox/audioconverternewspecific(_:_:_:_:_:)
+		return kAudioConverterErr_OperationNotSupported;
+	}
 	return AudioConverterNew(inSourceFormat, inDestinationFormat, outAudioConverter);
 }
 

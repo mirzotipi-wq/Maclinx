@@ -22,24 +22,16 @@
 
 void vDSP_maxmgv(const float *__A, vDSP_Stride __IA, float *__C, vDSP_Length __N)
 {
-	*__C = -INFINITY;
+	float best = -INFINITY;
 
-	if (__N != 1)
+	for (vDSP_Length i = 0; i < __N; i++)
 	{
-		for (vDSP_Length i = 0; i < __N; i++)
-		{
-			if (*__C < fabsf(__A[i * __IA]))
-				*__C = fabsf(__A[i * __IA]);
-		}
+		const float magnitude = fabsf(__A[(vDSP_Stride) i * __IA]);
+		if (magnitude > best)
+			best = magnitude;
 	}
-	else
-	{
-		for (vDSP_Length i = 0; i < __N; i++)
-		{
-			if (*__C < fabsf(__A[i]))
-				*__C = fabsf(__A[i]);
-		}
-	}
+	// Read the input before writing the result, including for an in-place singleton.
+	*__C = best;
 }
 
 // With N equal to zero the result is -infinity (maxv) or infinity (minv), and A is not read.

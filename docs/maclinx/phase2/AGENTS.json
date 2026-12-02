@@ -1,12 +1,7 @@
 {
-  "schema_version": 1,
-  "campaign": "Maclinx Phase 2",
   "requested_agents": 100,
-  "concurrency": {
-    "coordinator": 1,
-    "workers": 3
-  },
-  "agents_spawned": 24,
+  "concurrent_workers": 3,
+  "spawned_agents": 33,
   "agents": [
     {
       "id": "A001",
@@ -137,16 +132,71 @@
     {
       "id": "A022",
       "task": "carbon_float_dispatch",
-      "status": "running"
+      "status": "completed",
+      "outcome": "Fixed legacy Float32 argument bit packing;58 sanitizer assertions pass and strict i386 source/fixture object compiles."
     },
     {
       "id": "A023",
       "task": "core_build_dependencies",
-      "status": "running"
+      "status": "completed",
+      "outcome": "Traced minimal core dependency graph and unrelated full-SDK validation requirements; runtime remains CI-gated."
     },
     {
       "id": "A024",
       "task": "dsp_contract_audit",
+      "status": "completed",
+      "outcome": "Reproduced maxmgv negative-stride and singleton-alias defects, complex conversion overlap gap, and missing double API contracts."
+    },
+    {
+      "id": "A025",
+      "task": "vdsp_extrema",
+      "status": "completed",
+      "outcome": "Fixed maxmgv singleton alias and negative-stride UB; original before/after sanitizer regressions pass."
+    },
+    {
+      "id": "A026",
+      "task": "converter_selection",
+      "status": "completed",
+      "outcome": "Explicit unsupported AudioConverter class selection now fails instead of silently defaulting;18 original boundary checks pass."
+    },
+    {
+      "id": "A027",
+      "task": "time_arithmetic_audit",
+      "status": "completed",
+      "outcome": "Reproduced CMTimeMakeWithSeconds lost round-trip precision with HasBeenRounded clear; existing24724 assertions passed."
+    },
+    {
+      "id": "A028",
+      "task": "vdsp_double_arithmetic",
+      "status": "completed",
+      "outcome": "Implemented6 typed double vDSP arithmetic APIs;148 original GCC/Clang/sanitizer checks pass."
+    },
+    {
+      "id": "A029",
+      "task": "time_rounding",
+      "status": "completed",
+      "outcome": "Fixed CMTime seconds round-trip precision flag;6 reproduced baseline failures,24778 repaired assertions pass."
+    },
+    {
+      "id": "A030",
+      "task": "ringbuffer_audit",
+      "status": "blocked",
+      "outcome": "Agent turn was rejected by an automatic cybersecurity review before a result; no changes accepted."
+    },
+    {
+      "id": "A031",
+      "task": "mixer_audit",
+      "status": "completed",
+      "outcome": "Independent MixerSum review and sanitizer fixture passed; no supported-input defect established; alias allowance remains unqualified."
+    },
+    {
+      "id": "A032",
+      "task": "pcm_audit",
+      "status": "running"
+    },
+    {
+      "id": "A033",
+      "task": "listener_delivery",
       "status": "running"
     }
   ]

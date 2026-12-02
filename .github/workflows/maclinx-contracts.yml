@@ -49,9 +49,9 @@ jobs:
           echo "PYTHONPYCACHEPREFIX=$RUNNER_TEMP/python-cache" >> "$GITHUB_ENV"
       - name: Initialize pinned loader interface headers
         run: git submodule update --init --depth 1 -- src/external/architecture src/external/cctools src/external/xnu
-      - name: Initialize pinned production signature dependencies
+      - name: Initialize pinned production signature and Blocks dependencies
         if: matrix.real_signatures == 'ON'
-        run: git submodule update --init --depth 1 -- src/external/cctools-port src/external/darlingserver
+        run: git submodule update --init --depth 1 -- src/external/cctools-port src/external/darlingserver src/external/libdispatch
       - name: Install host test tools
         run: |
           sudo apt-get update
@@ -69,7 +69,7 @@ jobs:
               raise SystemExit("No supported Darwin linker found")
           subprocess.run([linker, "--version"], check=True)
           PY
-          git submodule status -- src/external/architecture src/external/cctools src/external/xnu src/external/cctools-port src/external/darlingserver >> "$RUNNER_TEMP/toolchain.txt"
+          git submodule status -- src/external/architecture src/external/cctools src/external/xnu src/external/cctools-port src/external/darlingserver src/external/libdispatch >> "$RUNNER_TEMP/toolchain.txt"
           cat "$RUNNER_TEMP/toolchain.txt"
       - name: Build actual implementation contracts
         run: |
@@ -115,6 +115,6 @@ jobs:
             ${{ runner.temp }}/inventory.json
 
 # GCC retains baseline host coverage. Clang adds ASan/UBSan, the Blocks-based
-# AU contract and real signing with two additional pinned dependencies. These
+# AU contract, converter selection and real signing with pinned dependencies. These
 # lanes prove host contracts and cross-linked original metadata; the existing
 # full Darling DEB/source build remains the gate for complete framework builds.

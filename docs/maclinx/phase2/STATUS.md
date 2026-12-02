@@ -18,8 +18,18 @@ including unfinished assignments. Phase 1 remains preserved in its own reports.
 | Core Objective-C probe | Original Foundation-free probe strictly compiles into x86-64 Mach-O. | Guest assertions not yet executed. |
 | Linux CI | Explicit GCC baseline and Clang sanitizer lanes; actual signer/checker regression required in Clang. | Hosted results must be read at their exact source revision. |
 
-The integrated local Clang suite passes **35/35 CTest entries** and the GCC
-suite passes **33/33 applicable entries**. Clang-only AU and real signing tests
+## Second integration checkpoint
+
+| Change | Observed evidence | Boundary |
+| --- | --- | --- |
+| Legacy Carbon floating-point dispatch | All 58 native AU assertions pass; four fractional/negative-zero representation cases fail before repair. Production and fixture i386 Mach-O objects compile. | Recording Carbon boundary; no 32-bit guest execution. |
+| Explicit AudioConverter codec selection | 18 production entry-point checks pass; eight fail before repair. Unsupported nonempty class requests now fail instead of silently selecting a default codec. | Codec identity mapping and codec execution remain unimplemented by this change. |
+| vDSP maximum magnitude | Singleton in-place output and signed reverse strides fixed; original alias assertions and UBSan diagnostics reproduced before repair. | The existing empty-vector result is preserved pending a public-specification conflict decision. |
+| Double vector arithmetic | Six typed public operations replace stubs; 148 checks pass with GCC, Clang and sanitizers, including reverse strides and exact in-place vectors. | Numerical production-source evidence, not executed guest ABI qualification. |
+| CMTime precision reporting | Six original regressions fail before repair; 24,778 timing assertions pass afterward. Seconds lost during scaled multiplication now set the rounded flag. | Existing numeric result selection and truncation history are preserved. |
+
+The integrated local Clang suite passes **37/37 CTest entries** and the GCC
+suite passes **34/34 applicable entries**. Clang-only AU and real signing tests
 are required explicitly in hosted CI. Local LeakSanitizer reports that its
 tracing prerequisite is unavailable; local runs use `detect_leaks=0` while
 retaining address and undefined-behavior instrumentation. CI retains normal
@@ -40,6 +50,12 @@ retained; no older release library is accepted as a runtime substitute.
 The coherent current guest milestone remains **pending execution** at this
 checkpoint. No Logic Pro, displayed Studio GUI, captured guest audio, physical
 device or performance support is established by these results.
+
+The first hosted core run configured successfully and entered the current-source
+build. Hosted GCC contracts passed at `6521d4bd5a0ecd96ce963078494700b84298a5c1`.
+The hosted Clang lane exposed an unversioned linker-discovery assumption;
+the next checkpoint accepts the same versioned linker names as the fixture
+builder. CI outcomes remain tied to their actual revision.
 
 ## Provenance
 

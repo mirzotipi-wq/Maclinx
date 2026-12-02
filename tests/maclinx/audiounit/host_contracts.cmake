@@ -1,7 +1,8 @@
 # Execute the production AUv2 manager and dispatch on Linux. The host boundary
 # supplies declaration-only CF headers, empty bundle discovery, a recording
 # Carbon dispatcher and a recording listener-detachment hook. It does not prove
-# Darwin ABI, bundle loading, CF Unicode or AU listener delivery; guest fixtures do.
+# Darwin ABI, bundle loading, CF Unicode or AU listener delivery. Those require
+# separate evidence from executed guest or component-bundle tests.
 if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(STATUS "Skipping audio_au_components: requires Clang for -fblocks public declarations; run the dedicated Clang lane")
     return()

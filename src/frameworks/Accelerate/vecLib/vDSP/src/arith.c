@@ -62,6 +62,54 @@ void vDSP_vsma(const float* __A, vDSP_Stride __IA, const float* __B, const float
 		__D[(long) n * __ID] = __A[(long) n * __IA] * scalar + __C[(long) n * __IC];
 }
 
+// Double-precision arithmetic uses the same element and stride conventions.
+// Public contracts: https://developer.apple.com/documentation/accelerate/vdsp-library
+void vDSP_vaddD(const double* __A, vDSP_Stride __IA, const double* __B, vDSP_Stride __IB, double* __C, vDSP_Stride __IC, vDSP_Length __N)
+{
+	for (vDSP_Length n = 0; n < __N; n++)
+		__C[(long) n * __IC] = __A[(long) n * __IA] + __B[(long) n * __IB];
+}
+
+// As in vDSP_vsub, the first vector is subtracted from the second.
+void vDSP_vsubD(const double* __B, vDSP_Stride __IB, const double* __A, vDSP_Stride __IA, double* __C, vDSP_Stride __IC, vDSP_Length __N)
+{
+	for (vDSP_Length n = 0; n < __N; n++)
+		__C[(long) n * __IC] = __A[(long) n * __IA] - __B[(long) n * __IB];
+}
+
+void vDSP_vmulD(const double* __A, vDSP_Stride __IA, const double* __B, vDSP_Stride __IB, double* __C, vDSP_Stride __IC, vDSP_Length __N)
+{
+	for (vDSP_Length n = 0; n < __N; n++)
+		__C[(long) n * __IC] = __A[(long) n * __IA] * __B[(long) n * __IB];
+}
+
+void vDSP_vsmulD(const double* __A, vDSP_Stride __IA, const double* __B, double* __C, vDSP_Stride __IC, vDSP_Length __N)
+{
+	if (__N == 0)
+		return;
+	const double scalar = *__B;
+	for (vDSP_Length n = 0; n < __N; n++)
+		__C[(long) n * __IC] = __A[(long) n * __IA] * scalar;
+}
+
+void vDSP_vsaddD(const double* __A, vDSP_Stride __IA, const double* __B, double* __C, vDSP_Stride __IC, vDSP_Length __N)
+{
+	if (__N == 0)
+		return;
+	const double scalar = *__B;
+	for (vDSP_Length n = 0; n < __N; n++)
+		__C[(long) n * __IC] = __A[(long) n * __IA] + scalar;
+}
+
+void vDSP_vsmaD(const double* __A, vDSP_Stride __IA, const double* __B, const double* __C, vDSP_Stride __IC, double* __D, vDSP_Stride __ID, vDSP_Length __N)
+{
+	if (__N == 0)
+		return;
+	const double scalar = *__B;
+	for (vDSP_Length n = 0; n < __N; n++)
+		__D[(long) n * __ID] = __A[(long) n * __IA] * scalar + __C[(long) n * __IC];
+}
+
 void vDSP_svesq(const float* __A, vDSP_Stride __IA, float* __C, vDSP_Length __N)
 {
 	float sum = 0;

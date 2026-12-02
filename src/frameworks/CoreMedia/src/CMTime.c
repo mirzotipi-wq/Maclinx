@@ -224,10 +224,12 @@ CMTime CMTimeMakeWithSeconds(Float64 seconds, int32_t preferredTimescale)
 	if (x >= 9223372036854775808.0 || x < -9223372036854775808.0)
 		return infinity(seconds < 0);
 
-	// The value is truncated toward zero; whatever is cut off marks the time rounded.
+	// Keep truncation's rounding flag, and detect precision lost by the scaled
+	// multiplication through the public constructor's seconds round-trip contract.
+	// https://developer.apple.com/documentation/coremedia/cmtimemakewithseconds(_:preferredtimescale:)
 	double r = trunc(x);
 	CMTime t = { .value = (int64_t) r, .timescale = scale, .flags = kCMTimeFlags_Valid, .epoch = 0 };
-	if (r != x)
+	if (r != x || CMTimeGetSeconds(t) != seconds)
 		t.flags |= kCMTimeFlags_HasBeenRounded;
 	return t;
 }

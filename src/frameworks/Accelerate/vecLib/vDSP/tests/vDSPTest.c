@@ -212,6 +212,42 @@ static void testRealVectorOps(void)
 	expectNear(untouched[0], 42, 0, "zero count", 0);
 }
 
+// Original vectors exercising the maximum-magnitude and stride contracts:
+// https://developer.apple.com/documentation/accelerate/vdsp_maxmgv
+// https://developer.apple.com/documentation/accelerate/controlling-vdsp-operations-with-stride
+static void testMaxMagnitude(void)
+{
+	const float values[] = { 1, 80, -2, -90, -9 };
+	float result;
+	vDSP_maxmgv(values, 1, &result, 5);
+	expectNear(result, 90, 0, "maxmgv unit stride", 0);
+	vDSP_maxmgv(values, 2, &result, 3);
+	expectNear(result, 9, 0, "maxmgv positive stride", 0);
+	vDSP_maxmgv(values + 4, -1, &result, 5);
+	expectNear(result, 90, 0, "maxmgv negative stride", 0);
+	vDSP_maxmgv(values + 4, -2, &result, 3);
+	expectNear(result, 9, 0, "maxmgv negative nonunit stride", 0);
+
+	// Equal-sized input/output supports in-place use; a singleton has one float in each.
+	// https://developer.apple.com/documentation/accelerate/vdsp-library
+	float singleton = -7;
+	vDSP_maxmgv(&singleton, 1, &singleton, 1);
+	expectNear(singleton, 7, 0, "maxmgv singleton in place", 0);
+	singleton = -11;
+	vDSP_maxmgv(&singleton, -3, &singleton, 1);
+	expectNear(singleton, 11, 0, "maxmgv singleton negative stride in place", 0);
+
+	// Preserve the existing empty result: Apple's Accelerate and Kernel pages disagree.
+	// https://developer.apple.com/documentation/kernel/1532187-vdsp_maxmgv
+	result = 42;
+	vDSP_maxmgv(NULL, -1, &result, 0);
+	if (!isinf(result) || result > 0)
+	{
+		printf("FAIL maxmgv existing empty result: got %g\n", result);
+		g_failures++;
+	}
+}
+
 // The inputs and expected values are those on the pages of the vDSP reduction functions, for example
 // https://developer.apple.com/documentation/accelerate/vdsp_sve and vdsp_dotpr.
 static void testReductions(void)
@@ -578,6 +614,7 @@ int main(void)
 {
 	testArithmetic();
 	testRealVectorOps();
+	testMaxMagnitude();
 	testReductions();
 	testExtremaIndex();
 	testConvolution();

@@ -100,6 +100,11 @@ maclinx_test(vdsp_contracts "${VDSP}/tests/vDSPTest.c" "${VDSP}/src/arith.c"
 target_include_directories(vdsp_contracts PRIVATE "${VDSP}/include")
 target_link_libraries(vdsp_contracts PRIVATE m)
 maclinx_instrument(vdsp_contracts)
+maclinx_test(vdsp_double_arithmetic "${VDSP}/tests/vDSPDoubleArithmeticTest.c"
+    "${VDSP}/src/arith.c" "${VDSP}/src/vDSP.c")
+target_include_directories(vdsp_double_arithmetic PRIVATE "${VDSP}/include")
+target_link_libraries(vdsp_double_arithmetic PRIVATE m)
+maclinx_instrument(vdsp_double_arithmetic)
 maclinx_test(vdsp_spectral "${VDSP}/tests/vDSPSpectralTest.c" "${VDSP}/src/fft.c"
     "${VDSP}/src/fft_double.c" "${VDSP}/src/windows.c")
 target_include_directories(vdsp_spectral PRIVATE "${VDSP}/include")
@@ -145,6 +150,7 @@ maclinx_instrument(original_au_dsp)
 # Execute AUv2 registration and typed dispatch against production owners.
 # Platform adapters are confined to the contract target.
 include("${CMAKE_CURRENT_SOURCE_DIR}/audiounit/host_contracts.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/audioconverter/selection_contracts.cmake")
 
 maclinx_test(studio_mix integration/StudioMix.c integration/studio_mix_tests.cpp
     audiounit/OriginalDSP.cpp)

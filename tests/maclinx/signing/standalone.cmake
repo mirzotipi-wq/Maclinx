@@ -21,7 +21,7 @@ find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 find_package(LibXml2 REQUIRED)
 # The existing original fixture builder uses these names from PATH.
 find_program(MACLINX_SIGNATURE_CLANG NAMES clang-19 clang REQUIRED)
-find_program(MACLINX_SIGNATURE_LINKER NAMES ld64.lld REQUIRED)
+find_program(MACLINX_SIGNATURE_LINKER NAMES ld64.lld ld64.lld-19 ld64.lld-18 REQUIRED)
 
 add_executable(adhoc-sign "${MACLINX_ROOT}/src/buildtools/adhoc-sign.c")
 target_include_directories(adhoc-sign PRIVATE

@@ -101,6 +101,16 @@ static AudioComponentPlugInInterface* factory(const AudioComponentDescription* d
     auto* plugin = new Plugin{{openPlugin, closePlugin, desc->componentSubType == 'none' ? absent : lookup, nullptr}, nullptr, desc->componentSubType};
     return &plugin->iface;
 }
+// ComponentParameters keeps arguments in forward order on LP64 and in
+// reverse order on ILP32; the native recorder observes that public boundary.
+static long carbonArgument(size_t index) {
+    const auto& platform = hostPlatform();
+#if __LP64__
+    return platform.params[index];
+#else
+    return platform.params[platform.paramSize / sizeof(long) - index - 1];
+#endif
+}
 int main() {
     const auto d = description('host');
     AudioComponent component = AudioComponentRegister(&d, CFSTR("Original host fixture"), 1, factory);
@@ -191,16 +201,31 @@ int main() {
     auto& platform = hostPlatform();
     CHECK(AudioUnitProcess(legacy, &flags, &timestamp, 37, &data) == -23801
         && platform.selector == kAudioUnitProcessSelect && platform.paramSize == 5 * sizeof(long)
-        && platform.flags == 0 && platform.params[0] == long(legacy)
-        && platform.params[1] == long(&flags) && platform.params[2] == long(&timestamp)
-        && platform.params[3] == 37 && platform.params[4] == long(&data), "process-carbon-delegation");
+        && platform.flags == 0 && carbonArgument(0) == long(legacy)
+        && carbonArgument(1) == long(&flags) && carbonArgument(2) == long(&timestamp)
+        && carbonArgument(3) == 37 && carbonArgument(4) == long(&data), "process-carbon-delegation");
     CHECK(AudioUnitProcessMultiple(legacy, &flags, &timestamp, 41, 2, inputs, 3, outputs) == -23801
         && platform.selector == kAudioUnitProcessMultipleSelect && platform.paramSize == 8 * sizeof(long)
-        && platform.flags == 0 && platform.params[0] == long(legacy)
-        && platform.params[1] == long(&flags) && platform.params[2] == long(&timestamp)
-        && platform.params[3] == 41 && platform.params[4] == 2 && platform.params[5] == long(inputs)
-        && platform.params[6] == 3 && platform.params[7] == long(outputs), "multiple-carbon-delegation");
-    CHECK(platform.legacyCalls == 2, "recorded-carbon-boundary");
+        && platform.flags == 0 && carbonArgument(0) == long(legacy)
+        && carbonArgument(1) == long(&flags) && carbonArgument(2) == long(&timestamp)
+        && carbonArgument(3) == 41 && carbonArgument(4) == 2 && carbonArgument(5) == long(inputs)
+        && carbonArgument(6) == 3 && carbonArgument(7) == long(outputs), "multiple-carbon-delegation");
+    // These values must retain their Float32 representation in the argument
+    // slot. In particular, distinct fractional values must not collapse to 0.
+    for (Float32 value : {0.125f, 0.875f, -0.0f, -17.25f}) {
+        const OSStatus status = AudioUnitSetParameter(legacy, 17, 2, 3, value, 7);
+        const long slot = carbonArgument(4);
+        Float32 received = 0;
+        std::memcpy(&received, &slot, sizeof(received));
+        CHECK(status == -23801 && platform.selector == kAudioUnitSetParameterSelect
+            && platform.paramSize == 6 * sizeof(long) && platform.flags == 0
+            && carbonArgument(0) == long(legacy) && carbonArgument(1) == 17
+            && carbonArgument(2) == 2 && carbonArgument(3) == 3
+            && carbonArgument(5) == 7, "parameter-carbon-delegation");
+        CHECK(std::memcmp(&received, &value, sizeof(value)) == 0,
+            "parameter-carbon-float32-representation");
+    }
+    CHECK(platform.legacyCalls == 6, "recorded-carbon-boundary");
     std::printf("%s au-host assertions=%u failures=%u\n", failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;
 }
