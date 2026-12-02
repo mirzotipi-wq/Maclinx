@@ -392,6 +392,61 @@ class DependencyResolution(unittest.TestCase):
         (framework / "F").symlink_to("Versions/Current/F")
         self.assertEqual(self.resolve("/Frameworks/F.framework/F")["resolved_path"], str(target))
 
+    def test_parent_after_symlink_uses_target_directory(self):
+        # Independent filesystem fixture: lexical normalization changes the
+        # meaning of paths containing symlinks (Python os.path.normpath docs).
+        # https://docs.python.org/3/library/os.path.html#os.path.normpath
+        target = self.file("/usr/elsewhere/actual.dylib")
+        self.file("/usr/lib/actual.dylib")
+        (self.root / "usr/elsewhere/sub").mkdir()
+        (self.root / "usr/lib/alias").symlink_to("../elsewhere/sub")
+        entry = self.root / "usr/lib/entry.dylib"
+        entry.symlink_to("alias/../actual.dylib")
+        self.assertEqual(entry.resolve(strict=True), target)
+        for name in ("/usr/lib/entry.dylib", "/usr/lib/alias/../actual.dylib"):
+            with self.subTest(name=name):
+                result = self.resolve(name)
+                self.assertEqual(result["resolved_path"], str(target))
+                self.assertEqual(result["resolved_guest_path"], "/usr/elsewhere/actual.dylib")
+
+    def test_absolute_directory_symlink_keeps_remaining_parent_components(self):
+        target = self.file("/usr/elsewhere/actual.dylib")
+        self.file("/usr/lib/actual.dylib")
+        (self.root / "usr/elsewhere/sub").mkdir()
+        (self.root / "usr/lib/alias").symlink_to("/usr/elsewhere/sub")
+        (self.root / "entry.dylib").symlink_to("/usr/lib/alias/../actual.dylib")
+        result = self.resolve("/entry.dylib")
+        self.assertEqual(result["resolved_path"], str(target))
+
+    def test_missing_or_nondirectory_before_parent_is_not_collapsed(self):
+        self.file("/usr/lib/actual.dylib")
+        self.file("/usr/lib/plain")
+        for preceding, reason in (("absent", "not_found"), ("plain", "not_a_directory")):
+            with self.subTest(preceding=preceding):
+                entry = self.root / ("usr/lib/" + preceding + ".dylib")
+                entry.symlink_to(preceding + "/../actual.dylib")
+                result = self.resolve("/usr/lib/" + preceding + ".dylib")
+                self.assertEqual(result["status"], "missing")
+                self.assertEqual(result["candidates"][0]["reason"], reason)
+
+    def test_parent_after_symlink_cannot_escape_guest_root(self):
+        self.file("/usr/lib/actual.dylib")
+        (self.root / "usr/lib/alias").symlink_to("/")
+        (self.root / "usr/lib/entry.dylib").symlink_to("alias/../actual.dylib")
+        result = self.resolve("/usr/lib/entry.dylib")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["candidates"][0]["reason"], "dependency_path_escape")
+
+    def test_dangling_symlink_and_cycle_before_parent_are_reported(self):
+        self.file("/usr/lib/actual.dylib")
+        (self.root / "usr/lib/dangling").symlink_to("absent")
+        self.assertEqual(self.resolve("/usr/lib/dangling")["status"], "missing")
+        (self.root / "usr/lib/loop").symlink_to("loop")
+        (self.root / "usr/lib/entry.dylib").symlink_to("loop/../actual.dylib")
+        result = self.resolve("/usr/lib/entry.dylib")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["candidates"][0]["reason"], "symlink_limit")
+
     def test_symlink_escape_and_cycle_are_reported(self):
         (self.root / "escape").symlink_to("../outside")
         self.assertEqual(self.resolve("/escape")["status"], "blocked")

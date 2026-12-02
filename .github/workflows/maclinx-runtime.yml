@@ -1,0 +1,101 @@
+name: Maclinx current core runtime
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+jobs:
+  # Match the existing CI gate: branch work uses ci-approval, default-branch
+  # pushes run directly, and fork PRs use the repository's fork approval policy.
+  approval:
+    if: >-
+      !(github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-24.04
+    environment: ci-approval
+    steps:
+      - run: echo "Approved"
+
+  core-runtime:
+    needs: approval
+    if: ${{ !cancelled() && (needs.approval.result == 'success' || needs.approval.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare isolated runtime and evidence paths
+        run: bash tools/compatibility/runtime_ci.sh prepare
+
+      - name: Install core host build dependencies
+        run: |
+          sudo apt-get update 2>&1 | \
+            tee "$RUNNER_TEMP/maclinx-runtime-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/evidence/apt-update.log"
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build clang-18 llvm-18 bison flex \
+            pkg-config libfuse-dev libudev-dev libelf-dev libxml2-dev libbsd-dev \
+            libdbus-1-dev libssl-dev libcap-dev libcap2-bin \
+            libc6-dev-i386 gcc-multilib git-lfs python3 gperf unifdef xdg-user-dirs 2>&1 | \
+            tee "$RUNNER_TEMP/maclinx-runtime-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/evidence/dependencies.log"
+
+      # Keep the existing pinned recursive checkout and LFS cache policy.
+      # Complete SDK header verification needs pins beyond the core build.
+      - name: Checkout pinned submodules
+        env:
+          GIT_LFS_SKIP_SMUDGE: 1
+        run: |
+          git submodule update --init --recursive --depth 1 --jobs 8 2>&1 | \
+            tee "$RUNNER_TEMP/maclinx-runtime-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/evidence/submodule-checkout.log"
+      - name: Identify LFS-backed submodule revisions
+        id: lfs
+        run: |
+          echo "icu=$(git rev-parse HEAD:src/external/icu)" >> "$GITHUB_OUTPUT"
+          echo "swift=$(git rev-parse HEAD:src/external/swift)" >> "$GITHUB_OUTPUT"
+      - name: Restore LFS objects
+        uses: actions/cache@v4
+        with:
+          path: |
+            .git/modules/src/external/icu/lfs
+            .git/modules/src/external/swift/lfs
+          key: lfs-${{ steps.lfs.outputs.icu }}-${{ steps.lfs.outputs.swift }}
+      - name: Materialise LFS files
+        run: |
+          git -C src/external/icu lfs pull 2>&1 | \
+            tee "$RUNNER_TEMP/maclinx-runtime-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/evidence/icu-lfs.log"
+          git -C src/external/swift lfs pull 2>&1 | \
+            tee "$RUNNER_TEMP/maclinx-runtime-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/evidence/swift-lfs.log"
+
+      - name: Configure current x86_64 core
+        run: bash tools/compatibility/runtime_ci.sh configure
+      - name: Build current x86_64 core
+        timeout-minutes: 245
+        run: bash tools/compatibility/runtime_ci.sh build
+      - name: Install into this run's owned prefix
+        run: bash tools/compatibility/runtime_ci.sh install
+      - name: Bind source, build and installed runtime identity
+        run: bash tools/compatibility/runtime_ci.sh identity
+      - name: Execute required original runtime probes
+        timeout-minutes: 20
+        run: bash tools/compatibility/runtime_ci.sh probe
+      - name: Stop only this run's instance and collect metadata
+        if: always()
+        run: bash tools/compatibility/runtime_ci.sh cleanup
+      - name: Preserve runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maclinx-current-core-runtime-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/maclinx-runtime-${{ github.run_id }}-${{ github.run_attempt }}/evidence/
+
+# This lane builds core from the checkout, with no released guest libraries,
+# full-stock/tri-architecture packaging, GUI session or audio server required.
+# It is a separate gate; existing contract and full-build workflows stay intact.

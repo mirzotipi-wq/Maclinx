@@ -99,6 +99,19 @@ static struct
     float parameter = 0;
     void* self = nullptr;
 } observed;
+static struct
+{
+    void* self = nullptr;
+    AudioUnitRenderActionFlags* flags = nullptr;
+    const AudioTimeStamp* timestamp = nullptr;
+    UInt32 frames = 0, inputCount = 0, outputCount = 0;
+    AudioBufferList* data = nullptr;
+    const AudioBufferList** inputs = nullptr;
+    AudioBufferList** outputs = nullptr;
+    AudioUnitPropertyID property = 0;
+    AudioUnitPropertyListenerProc listener = nullptr;
+    unsigned processCalls = 0, multipleCalls = 0, removeCalls = 0;
+} auObserved;
 
 static OSStatus openPlugin(void* self, AudioComponentInstance instance)
 {
@@ -169,6 +182,51 @@ static OSStatus addPropertyListener(void*, AudioUnitPropertyID, AudioUnitPropert
 {
     return noErr; // The fixture emits no property changes during this contract.
 }
+// Original fixtures for the public processing signatures and selector mapping:
+// https://developer.apple.com/documentation/audiotoolbox/audiounitprocess(_:_:_:_:_:)
+// https://developer.apple.com/documentation/audiotoolbox/audiounitprocessmultiple(_:_:_:_:_:_:_:_:)
+static void writeSample(AudioBufferList* data, Float32 value)
+{
+    // The caller owns a one-buffer Float32 list; check its writable extent
+    // before touching the sample so failed dispatch cannot hide behind a crash.
+    if (data && data->mNumberBuffers && data->mBuffers[0].mData
+        && data->mBuffers[0].mDataByteSize >= sizeof(value))
+        std::memcpy(data->mBuffers[0].mData, &value, sizeof(value));
+}
+static OSStatus process(void* self, AudioUnitRenderActionFlags* flags,
+    const AudioTimeStamp* timestamp, UInt32 frames, AudioBufferList* data)
+{
+    ++auObserved.processCalls;
+    auObserved.self = self; auObserved.flags = flags; auObserved.timestamp = timestamp;
+    auObserved.frames = frames; auObserved.data = data;
+    if (flags) *flags |= kAudioUnitRenderAction_OutputIsSilence;
+    if (frames) writeSample(data, 13.25f);
+    return frames ? -23209 : noErr;
+}
+static OSStatus processMultiple(void* self, AudioUnitRenderActionFlags* flags,
+    const AudioTimeStamp* timestamp, UInt32 frames, UInt32 inputCount,
+    const AudioBufferList** inputs, UInt32 outputCount, AudioBufferList** outputs)
+{
+    ++auObserved.multipleCalls;
+    auObserved.self = self; auObserved.flags = flags; auObserved.timestamp = timestamp;
+    auObserved.frames = frames; auObserved.inputCount = inputCount; auObserved.inputs = inputs;
+    auObserved.outputCount = outputCount; auObserved.outputs = outputs;
+    if (flags) *flags |= kAudioUnitRenderAction_PostRenderError;
+    if (frames && outputCount && outputs) writeSample(outputs[0], 21.5f);
+    return frames ? -23210 : noErr;
+}
+#if !__LP64__
+// This legacy entry point is excluded from Apple's 64-bit API:
+// https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/Carbon64BitGuide/OtherAPIChanges/OtherAPIChanges.html
+static void propertyListener(void*, AudioUnit, AudioUnitPropertyID, AudioUnitScope, AudioUnitElement) {}
+static OSStatus removePropertyListener(void* self, AudioUnitPropertyID property,
+    AudioUnitPropertyListenerProc listener)
+{
+    ++auObserved.removeCalls;
+    auObserved.self = self; auObserved.property = property; auObserved.listener = listener;
+    return -23211;
+}
+#endif
 static AudioComponentMethod lookup(SInt16 selector)
 {
     switch (selector)
@@ -180,7 +238,23 @@ static AudioComponentMethod lookup(SInt16 selector)
         case kAudioUnitInitializeSelect: return reinterpret_cast<AudioComponentMethod>(initialize);
         case kAudioUnitSetParameterSelect: return reinterpret_cast<AudioComponentMethod>(parameter);
         case kAudioUnitAddPropertyListenerSelect: return reinterpret_cast<AudioComponentMethod>(addPropertyListener);
+        case kAudioUnitProcessSelect: return reinterpret_cast<AudioComponentMethod>(process);
+        case kAudioUnitProcessMultipleSelect: return reinterpret_cast<AudioComponentMethod>(processMultiple);
+#if !__LP64__
+        case kAudioUnitRemovePropertyListenerSelect: return reinterpret_cast<AudioComponentMethod>(removePropertyListener);
+#endif
         default: return nullptr;
+    }
+}
+static AudioComponentMethod lookupWithoutProcessing(SInt16 selector)
+{
+    switch (selector)
+    {
+        case kAudioUnitProcessSelect:
+        case kAudioUnitProcessMultipleSelect:
+        case kAudioUnitRemovePropertyListenerSelect:
+            return nullptr;
+        default: return lookup(selector);
     }
 }
 static AudioComponentPlugInInterface* factory(const AudioComponentDescription* d)
@@ -189,8 +263,103 @@ static AudioComponentPlugInInterface* factory(const AudioComponentDescription* d
     auto* p = new (std::nothrow) Plugin;
     if (!p) return nullptr;
     p->mode = d->componentSubType;
-    p->iface = {openPlugin, closePlugin, lookup, nullptr};
+    p->iface = {openPlugin, closePlugin,
+        p->mode == 'nops' ? lookupWithoutProcessing : lookup, nullptr};
     return &p->iface;
+}
+
+static void checkProcessingDispatch(AudioComponentInstance instance, void* expectedSelf)
+{
+    AudioTimeStamp timestamp = {};
+    timestamp.mSampleTime = 67.25; timestamp.mFlags = kAudioTimeStampSampleTimeValid;
+    Float32 samples[4] = {1, 2, 3, 4};
+    AudioBufferList data = {};
+    data.mNumberBuffers = 1;
+    data.mBuffers[0] = {1, sizeof(samples), samples};
+    AudioUnitRenderActionFlags flags = kAudioUnitRenderAction_PreRender;
+    check(AudioComponentInstanceCanDo(instance, kAudioUnitProcessSelect), "process-selector-available");
+    check(AudioUnitProcess(instance, &flags, &timestamp, 3, &data) == -23209
+        && auObserved.self == expectedSelf && auObserved.flags == &flags
+        && auObserved.timestamp == &timestamp && auObserved.frames == 3
+        && auObserved.data == &data && auObserved.processCalls == 1,
+        "process-arguments-identity-error");
+    check(flags == (kAudioUnitRenderAction_PreRender | kAudioUnitRenderAction_OutputIsSilence)
+        && samples[0] == 13.25f && samples[1] == 2, "process-inout-visible-on-error");
+    check(AudioUnitProcess(instance, nullptr, &timestamp, 0, &data) == noErr
+        && auObserved.flags == nullptr && auObserved.frames == 0
+        && auObserved.processCalls == 2, "process-null-flags-zero-frames-success");
+
+    Float32 outputSamples[4] = {};
+    AudioBufferList output = {};
+    output.mNumberBuffers = 1;
+    output.mBuffers[0] = {1, sizeof(outputSamples), outputSamples};
+    const AudioBufferList* inputs[] = {&data, &output};
+    AudioBufferList* outputs[] = {&output, &data, &output};
+    flags = kAudioUnitRenderAction_PreRender;
+    check(AudioComponentInstanceCanDo(instance, kAudioUnitProcessMultipleSelect), "process-multiple-selector-available");
+    check(AudioUnitProcessMultiple(instance, &flags, &timestamp, 4, 2, inputs, 3, outputs) == -23210
+        && auObserved.self == expectedSelf && auObserved.flags == &flags
+        && auObserved.timestamp == &timestamp && auObserved.frames == 4
+        && auObserved.inputCount == 2 && auObserved.inputs == inputs
+        && auObserved.outputCount == 3 && auObserved.outputs == outputs
+        && auObserved.multipleCalls == 1, "process-multiple-arguments-identity-error");
+    check(flags == (kAudioUnitRenderAction_PreRender | kAudioUnitRenderAction_PostRenderError)
+        && outputSamples[0] == 21.5f && outputSamples[1] == 0,
+        "process-multiple-inout-visible-on-error");
+    check(AudioUnitProcessMultiple(instance, nullptr, &timestamp, 0, 0, inputs, 0, outputs) == noErr
+        && auObserved.flags == nullptr && auObserved.frames == 0
+        && auObserved.inputCount == 0 && auObserved.outputCount == 0
+        && auObserved.inputs == inputs && auObserved.outputs == outputs
+        && auObserved.multipleCalls == 2, "process-multiple-null-flags-empty-counts-success");
+#if !__LP64__
+    check(AudioComponentInstanceCanDo(instance, kAudioUnitRemovePropertyListenerSelect),
+        "remove-listener-selector-available");
+    check(AudioUnitRemovePropertyListener(instance, 0x81234567, propertyListener) == -23211
+        && auObserved.self == expectedSelf && auObserved.property == 0x81234567
+        && auObserved.listener == propertyListener && auObserved.removeCalls == 1,
+        "remove-listener-no-user-data-arguments-error");
+#endif
+
+    auto absentDesc = description('nops');
+    auto absent = AudioComponentRegister(&absentDesc, CFSTR("missing processing selectors"), 1, factory);
+    AudioComponentInstance missing = nullptr;
+    check(absent && AudioComponentInstanceNew(absent, &missing) == noErr && missing,
+        "missing-processing-instance");
+    if (missing)
+    {
+        flags = kAudioUnitRenderAction_PreRender;
+        samples[0] = 7; outputSamples[0] = 9;
+        check(AudioUnitProcess(missing, &flags, &timestamp, 3, &data) == badComponentSelector,
+            "process-missing-selector");
+        check(AudioUnitProcessMultiple(missing, &flags, &timestamp, 4, 2, inputs, 3, outputs)
+            == badComponentSelector, "process-multiple-missing-selector");
+#if !__LP64__
+        check(AudioUnitRemovePropertyListener(missing, 13, propertyListener) == badComponentSelector,
+            "remove-listener-missing-selector");
+#endif
+        check(flags == kAudioUnitRenderAction_PreRender && samples[0] == 7 && outputSamples[0] == 9
+            && auObserved.processCalls == 2 && auObserved.multipleCalls == 2,
+            "missing-selectors-no-plugin-call-or-output-write");
+        check(AudioComponentInstanceDispose(missing) == noErr, "missing-processing-disposed");
+        check(AudioUnitProcess(missing, nullptr, &timestamp, 0, &data) == badComponentInstance,
+            "process-stale-instance");
+        check(AudioUnitProcessMultiple(missing, nullptr, &timestamp, 0, 0, inputs, 0, outputs)
+            == badComponentInstance, "process-multiple-stale-instance");
+#if !__LP64__
+        check(AudioUnitRemovePropertyListener(missing, 13, propertyListener) == badComponentInstance,
+            "remove-listener-stale-instance");
+#endif
+    }
+    check(AudioUnitProcess(nullptr, nullptr, &timestamp, 0, &data) == badComponentInstance,
+        "process-null-instance");
+    check(AudioUnitProcessMultiple(nullptr, nullptr, &timestamp, 0, 0, inputs, 0, outputs)
+        == badComponentInstance, "process-multiple-null-instance");
+#if !__LP64__
+    check(AudioUnitRemovePropertyListener(nullptr, 13, propertyListener) == badComponentInstance
+        && auObserved.removeCalls == 1, "remove-listener-null-instance");
+#endif
+    check(auObserved.processCalls == 2 && auObserved.multipleCalls == 2,
+        "invalid-instances-do-not-dispatch");
 }
 
 int main()
@@ -271,6 +440,7 @@ int main()
         && observed.group == 7 && observed.offset == 13, "start-note-arguments-output-result");
     check(MusicDeviceStopNote(instance, 7, note, 29) == -23206
         && observed.group == 7 && observed.note == note && observed.offset == 29, "stop-note-arguments-result");
+    checkProcessingDispatch(instance, expectedSelf);
     AUEventListenerRef eventListener = nullptr;
     check(AUEventListenerCreateWithDispatchQueue(&eventListener, 0, 0,
         dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0),

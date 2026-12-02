@@ -497,6 +497,124 @@ void ignoredNotify(const MIDINotification *, void *) {}
 #ifdef MACLINX_HOST_TEST
 void releaseHook(const char *) { (void)MIDIGetNumberOfSources(); }
 #endif
+void mutableNameContracts()
+{
+    auto owner = client();
+    auto src = source(owner);
+    Receiver receiver;
+    auto dest = destination(owner, receiver);
+    auto out = output(owner);
+    CFStringRef oldName = nullptr;
+    expect(MIDIObjectGetStringProperty(src, kMIDIPropertyName, &oldName) == 0,
+           "rename.old_snapshot");
+    SInt32 identity = 0, afterIdentity = 0;
+    expect(MIDIObjectGetIntegerProperty(src, kMIDIPropertyUniqueID, &identity) == 0,
+           "rename.identity_before");
+    CFStringRef supplied = CFStringCreateCopy(kCFAllocatorDefault, CFSTR("Renamed source"));
+    expect(supplied != nullptr, "rename.input_copy");
+#ifdef MACLINX_HOST_TEST
+    MXTestSetCFReleaseHook(releaseHook);
+#endif
+    expect(MIDIObjectSetStringProperty(src, kMIDIPropertyName, supplied) == 0,
+           "rename.source");
+    CFRelease(supplied);
+    expect(MIDIObjectSetStringProperty(dest, kMIDIPropertyName, CFSTR("Renamed destination")) == 0,
+           "rename.destination");
+#ifdef MACLINX_HOST_TEST
+    MXTestSetCFReleaseHook(nullptr);
+#endif
+    CFStringRef renamed = nullptr;
+    expect(MIDIObjectGetStringProperty(src, kMIDIPropertyDisplayName, &renamed) == 0 &&
+           CFEqual(renamed, CFSTR("Renamed source")), "rename.derived_display_name");
+    CFRelease(renamed);
+    expect(MIDIObjectGetIntegerProperty(src, kMIDIPropertyUniqueID, &afterIdentity) == 0 &&
+           identity == afterIdentity, "rename.preserves_identity");
+    expect(CFEqual(oldName, CFSTR("Source")), "rename.previous_copy_unchanged");
+#ifdef MACLINX_HOST_TEST
+    MXTestFailNextCFStringCopy();
+    expect(MIDIObjectSetStringProperty(src, kMIDIPropertyName, CFSTR("Not installed")) == -108,
+           "rename.copy_allocation_failure");
+    expect(MIDIObjectGetStringProperty(src, kMIDIPropertyName, &renamed) == 0 &&
+           CFEqual(renamed, CFSTR("Renamed source")), "rename.failure_preserves_name");
+    CFRelease(renamed);
+#endif
+    expect(MIDIObjectSetStringProperty(src, nullptr, CFSTR("bad")) == -50,
+           "rename.null_property");
+    expect(MIDIObjectSetStringProperty(src, kMIDIPropertyName, nullptr) == -50,
+           "rename.null_value");
+    expect(MIDIObjectSetStringProperty(0, kMIDIPropertyName, CFSTR("bad")) == kMIDIObjectNotFound,
+           "rename.invalid_object");
+    expect(MIDIObjectSetStringProperty(src, kMIDIPropertyUniqueID, CFSTR("bad")) == kMIDIWrongPropertyType,
+           "rename.wrong_property_type");
+    expect(MIDIObjectSetStringProperty(src, CFSTR("org_maclinx_unknown"), CFSTR("bad")) == kMIDIUnknownProperty,
+           "rename.unknown_property");
+    expect(MIDIObjectSetStringProperty(src, kMIDIPropertyDisplayName, CFSTR("bad")) == -4,
+           "rename.display_set_unsupported");
+    expect(MIDIObjectSetStringProperty(owner, kMIDIPropertyName, CFSTR("bad")) == -4 &&
+           MIDIObjectSetStringProperty(out, kMIDIPropertyName, CFSTR("bad")) == -4,
+           "rename.client_port_outside_subset");
+
+    // Original endpoint handles and routing survive name changes.
+    receiver.action = [&] {
+        expect(MIDIObjectSetStringProperty(dest, kMIDIPropertyName, CFSTR("Callback rename")) == 0,
+               "rename.receive_callback_reentry");
+    };
+    auto bytes = list({{0, {0x90, 48, 64}}});
+    expect(MIDISend(out, dest, packets(bytes)) == 0, "rename.routing_preserved");
+    receiver.awaitFinished();
+    expect(MIDIObjectGetStringProperty(dest, kMIDIPropertyName, &renamed) == 0 &&
+           CFEqual(renamed, CFSTR("Callback rename")), "rename.callback_result");
+    CFRelease(renamed);
+
+    expect(MIDIObjectSetStringProperty(src, kMIDIPropertyName, CFSTR("A")) == 0,
+           "rename.concurrent_initial");
+    std::atomic<bool> start{false};
+    std::thread writer([&] {
+        while (!start.load()) std::this_thread::yield();
+        for (unsigned i = 0; i < 256; ++i)
+            expect(MIDIObjectSetStringProperty(src, kMIDIPropertyName, i % 2 ? CFSTR("A") : CFSTR("B")) == 0,
+                   "rename.concurrent_writer");
+    });
+    start.store(true);
+    for (unsigned i = 0; i < 256; ++i) {
+        CFStringRef snapshot = nullptr;
+        expect(MIDIObjectGetStringProperty(src, kMIDIPropertyName, &snapshot) == 0 &&
+               (CFEqual(snapshot, CFSTR("A")) || CFEqual(snapshot, CFSTR("B"))),
+               "rename.concurrent_snapshot");
+        CFRelease(snapshot);
+    }
+    writer.join();
+    expect(MIDIObjectSetStringProperty(src, kMIDIPropertyName, CFSTR("")) == 0,
+           "rename.empty_name");
+    expect(MIDIObjectGetStringProperty(src, kMIDIPropertyDisplayName, &renamed) == 0 &&
+           CFEqual(renamed, CFSTR("")), "rename.empty_display_name");
+    expect(MIDIClientDispose(owner) == 0, "rename.dispose_owner");
+    expect(CFEqual(renamed, CFSTR("")) && CFEqual(oldName, CFSTR("Source")),
+           "rename.copies_survive_disposal");
+    CFRelease(renamed);
+    CFRelease(oldName);
+    expect(MIDIObjectSetStringProperty(src, kMIDIPropertyName, CFSTR("stale")) == kMIDIObjectNotFound,
+           "rename.disposed_endpoint");
+
+    owner = client();
+    src = source(owner);
+    start.store(false);
+    std::thread disposerRace([&] {
+        while (!start.load()) std::this_thread::yield();
+        for (unsigned i = 0; i < 256; ++i) {
+            OSStatus status = MIDIObjectSetStringProperty(src, kMIDIPropertyName, CFSTR("During disposal"));
+            expect(status == 0 || status == kMIDIObjectNotFound, "rename.disposal_race_status");
+            CFStringRef snapshot = nullptr;
+            status = MIDIObjectGetStringProperty(src, kMIDIPropertyName, &snapshot);
+            expect((status == 0 && snapshot) || (status == kMIDIObjectNotFound && !snapshot),
+                   "rename.disposal_race_snapshot");
+            if (snapshot) CFRelease(snapshot);
+        }
+    });
+    start.store(true);
+    expect(MIDIClientDispose(owner) == 0, "rename.concurrent_disposal");
+    disposerRace.join();
+}
 void negativeContracts()
 {
     MIDIClientRef value = 55;
@@ -537,6 +655,7 @@ int main()
     selfRemovalContracts();
     capacityContracts();
     fanoutCapacityContracts();
+    mutableNameContracts();
     negativeContracts();
     std::printf("PASS coremidi.contracts checks=%u\n", checks.load());
     return 0;

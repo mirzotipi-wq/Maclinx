@@ -489,7 +489,10 @@ def _guest_path(value):
             components.pop()
         else:
             components.append(part)
-    return "/" + "/".join(components)
+    # Retain the conservative lexical escape check, but do not discard parents:
+    # a preceding symlink must be followed before interpreting its next '..'.
+    # https://docs.python.org/3/library/os.path.html#os.path.normpath
+    return value
 
 
 def _expand_path(name, loader, executable):
@@ -508,35 +511,42 @@ def _probe_in_root(root, guest):
         root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     except OSError as error:
         return {"status": "blocked", "reason": "filesystem_error", "errno": error.errno}
-    current_fd = os.dup(root_fd)
+    directories = [root_fd]
     pending = deque(guest.lstrip("/").split("/"))
     names = []
     links = 0
     try:
         while pending:
             part = pending.popleft()
-            if not part:
+            if not part or part == ".":
                 continue
-            item = os.stat(part, dir_fd=current_fd, follow_symlinks=False)
+            if part == "..":
+                if len(directories) == 1:
+                    raise MachOError("dependency_path_escape", "Path traverses above the explicit guest root")
+                os.close(directories.pop())
+                names.pop()
+                continue
+            item = os.stat(part, dir_fd=directories[-1], follow_symlinks=False)
             if stat.S_ISLNK(item.st_mode):
                 links += 1
                 if links > 40:
                     return {"status": "blocked", "reason": "symlink_limit"}
-                target = os.readlink(part, dir_fd=current_fd)
-                base = target if target.startswith("/") else "/" + "/".join(names + [target])
-                normalized = _guest_path(base + "/" + "/".join(pending))
-                pending = deque(normalized.lstrip("/").split("/"))
-                names = []
-                os.close(current_fd)
-                current_fd = os.dup(root_fd)
+                target = os.readlink(part, dir_fd=directories[-1])
+                if target.startswith("/"):
+                    while len(directories) > 1:
+                        os.close(directories.pop())
+                    names.clear()
+                # Expand in lookup order, including any links before '..'.
+                # Parents use saved guest descriptors, never host '..' lookup.
+                pending.extendleft(reversed(target.split("/")))
                 continue
             names.append(part)
             if pending:
                 if not stat.S_ISDIR(item.st_mode):
                     return {"status": "missing", "reason": "not_a_directory"}
-                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=current_fd)
-                os.close(current_fd)
-                current_fd = next_fd
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                  dir_fd=directories[-1])
+                directories.append(next_fd)
             elif stat.S_ISREG(item.st_mode):
                 return {"status": "resolved", "resolved_path": str(root.joinpath(*names)),
                         "resolved_guest_path": "/" + "/".join(names)}
@@ -548,8 +558,8 @@ def _probe_in_root(root, guest):
     except OSError as error:
         return {"status": "blocked", "reason": "filesystem_error", "errno": error.errno}
     finally:
-        os.close(current_fd)
-        os.close(root_fd)
+        for descriptor in reversed(directories):
+            os.close(descriptor)
 
 
 def resolve_dependency(name, *, root, loader_path, executable_path, rpaths=()):

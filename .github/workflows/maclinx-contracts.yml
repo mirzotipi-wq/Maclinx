@@ -24,20 +24,67 @@ jobs:
     if: ${{ !cancelled() && (needs.approval.result == 'success' || needs.approval.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc
+            cc: gcc
+            cxx: g++
+            sanitizers: "OFF"
+            real_signatures: "OFF"
+          - name: clang-sanitized
+            cc: clang
+            cxx: clang++
+            sanitizers: "ON"
+            real_signatures: "ON"
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      TMPDIR: ${{ runner.temp }}
+      PYTHONPYCACHEPREFIX: ${{ runner.temp }}/python-cache
     steps:
       - uses: actions/checkout@v4
       - name: Initialize pinned loader interface headers
         run: git submodule update --init --depth 1 -- src/external/architecture src/external/cctools src/external/xnu
+      - name: Initialize pinned production signature dependencies
+        if: matrix.real_signatures == 'ON'
+        run: git submodule update --init --depth 1 -- src/external/cctools-port src/external/darlingserver
       - name: Install host test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build clang lld llvm
+          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc g++ clang lld llvm git-lfs libssl-dev libxml2-dev
+      - name: Record compiler and dependency versions
+        run: |
+          "$CC" --version > "$RUNNER_TEMP/toolchain.txt"
+          "$CXX" --version >> "$RUNNER_TEMP/toolchain.txt"
+          cmake --version >> "$RUNNER_TEMP/toolchain.txt"
+          python3 - <<'PY' >> "$RUNNER_TEMP/toolchain.txt"
+          import subprocess
+          from tools.compatibility.build_macho_fixtures import find_tools
+          linker = find_tools()["linker"]
+          if linker is None:
+              raise SystemExit("No supported Darwin linker found")
+          subprocess.run([linker, "--version"], check=True)
+          PY
+          git submodule status -- src/external/architecture src/external/cctools src/external/xnu src/external/cctools-port src/external/darlingserver >> "$RUNNER_TEMP/toolchain.txt"
+          cat "$RUNNER_TEMP/toolchain.txt"
       - name: Build actual implementation contracts
         run: |
-          cmake -S tests/maclinx -B "$RUNNER_TEMP/contracts" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMACLINX_SANITIZERS=ON
+          cmake -S tests/maclinx -B "$RUNNER_TEMP/contracts" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DMACLINX_SANITIZERS=${{ matrix.sanitizers }} \
+            -DMACLINX_REAL_SIGNATURE_TESTS=${{ matrix.real_signatures }}
           cmake --build "$RUNNER_TEMP/contracts" --parallel 2
       - name: Execute host contracts and diagnostic regressions
-        run: ctest --test-dir "$RUNNER_TEMP/contracts" --output-on-failure --output-junit "$RUNNER_TEMP/contracts/results.xml"
+        run: ctest --test-dir "$RUNNER_TEMP/contracts" --output-on-failure --output-log "$RUNNER_TEMP/contracts/all-tests.log" --output-junit "$RUNNER_TEMP/contracts/results.xml"
+      - name: Require native AU, HAL and genuine signature regressions
+        if: matrix.name == 'clang-sanitized'
+        run: |
+          ctest --test-dir "$RUNNER_TEMP/contracts" --no-tests=error --output-on-failure -R '^audio_au_components$' --output-junit "$RUNNER_TEMP/contracts/required-au.xml"
+          ctest --test-dir "$RUNNER_TEMP/contracts" --no-tests=error --output-on-failure -R '^audio_hardware_service$' --output-junit "$RUNNER_TEMP/contracts/required-hal.xml"
+          ctest --test-dir "$RUNNER_TEMP/contracts" --no-tests=error --output-on-failure -R '^studio_real_signature$' --output-junit "$RUNNER_TEMP/contracts/required-signature.xml"
       - name: Build and inspect original Mach-O fixtures
         run: |
           python3 tools/compatibility/build_macho_fixtures.py --output-dir "$RUNNER_TEMP/macho" > "$RUNNER_TEMP/macho-report.json" || {
@@ -51,17 +98,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: maclinx-linux-contract-evidence
+          name: maclinx-linux-contract-evidence-${{ matrix.name }}
           if-no-files-found: warn
           path: |
             ${{ runner.temp }}/contracts/results.xml
+            ${{ runner.temp }}/contracts/all-tests.log
+            ${{ runner.temp }}/contracts/required-*.xml
             ${{ runner.temp }}/contracts/Testing/Temporary/LastTest.log
+            ${{ runner.temp }}/contracts/compile_commands.json
+            ${{ runner.temp }}/toolchain.txt
             ${{ runner.temp }}/macho-report.json
             ${{ runner.temp }}/macho/build-report.json
             ${{ runner.temp }}/macho/metadata/
             ${{ runner.temp }}/inventory.json
 
-# This fast lane initializes three pinned loader/header submodules, no framework
-# implementations, and proves host contracts plus
-# cross-linked synthetic metadata. The existing full Darling DEB/source build
-# remains enabled and is the separate gate for complete framework builds.
+# GCC retains baseline host coverage. Clang adds ASan/UBSan, the Blocks-based
+# AU contract and real signing with two additional pinned dependencies. These
+# lanes prove host contracts and cross-linked original metadata; the existing
+# full Darling DEB/source build remains the gate for complete framework builds.

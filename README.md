@@ -26,7 +26,19 @@
 [AppDB](https://appdb.darlinghq.org) &bull;
 [Blog](https://blog.darlinghq.org)
 
-## Maclinx Phase 1 engineering campaign
+## Maclinx compatibility engineering
+
+Phase 2 is developing a reproducible current-runtime execution gate and
+extending general audio contracts. Its first checkpoint adds typed Audio Unit
+processing, HAL service forwarding, process-local MIDI endpoint naming, and
+stricter executable-test evidence. The dedicated core runtime workflow builds
+from current pinned source before running original probes.
+
+- [Phase 2 plan and acceptance gates](docs/maclinx/phase2/PLAN.md)
+- [Phase 2 measured status](docs/maclinx/phase2/STATUS.md)
+- [Phase 2 actual agent ledger](docs/maclinx/phase2/AGENTS.json)
+
+### Phase 1 foundation
 
 This fork retains Darling's architecture and attribution while developing
 general macOS framework compatibility on Linux. The campaign uses original

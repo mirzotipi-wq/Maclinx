@@ -15,7 +15,7 @@ There is no ALSA, hardware, MIDI server, network or cross-process transport here
 | Input routing | Connect/disconnect an input port to a virtual source; `MIDIReceived` copies and distributes the packet list and preserves timestamps and connection refCons. |
 | Output routing | `MIDISend` with timestamp zero copies and queues packets to a virtual destination. Its callback's source-connection refCon is null. |
 | Lifetime | One receive worker; no user callback under the registry mutex. Disposal/disconnection cancels queued callbacks and waits for active callbacks from other threads. Self-removal does not wait on itself. |
-| Object metadata | Name/display-name copies, process-local unique ID, offline=0, endpoint refCons; virtual endpoints return no owning entity. |
+| Object metadata | Name/display-name copies, writable virtual-endpoint names, process-local unique ID, offline=0, endpoint refCons; virtual endpoints return no owning entity. |
 | Flush | Cancels queued output deliveries for one destination, or all destinations for handle zero. An already running callback completes. |
 
 Each nonempty `MIDIPacketListAdd` call creates another packet. It does not promise
@@ -41,12 +41,23 @@ No timestamp-to-AudioUnit sample-offset conversion is implied. An AU host must
 choose and validate that mapping separately.
 
 `MIDIClientCreate` with a notification callback, nonnull client notification
-blocks, input/destination block callbacks, property setters, `MIDIRestart` and
+blocks, input/destination block callbacks, integer property setters, `MIDIRestart` and
 `MIDISendSysex` return explicit unsupported errors. A client block API with a null
 notification block can create the same notification-free client. SysEx bytes and
 fragments can still travel in packet lists; the separate asynchronous SysEx
 request API is not implemented. Notifications need creator-runloop delivery for
 the function callback API, so they are not dispatched on the receive worker.
+
+`MIDIObjectSetStringProperty` supports `kMIDIPropertyName` on this process's virtual
+sources and destinations. Empty names are accepted. Name copies remain valid
+across renaming/disposal, and display-name reads reflect the endpoint name since
+these endpoints have no owning device/entity. Display-name writes and client/port
+name writes remain explicitly unsupported: the documented name-property scope
+lists devices, entities and endpoints. This boundary is not a claim about other
+objects' behavior on macOS. Null property/value arguments return `paramErr`,
+missing objects return `kMIDIObjectNotFound`, integer properties used with the
+string setter return `kMIDIWrongPropertyType`, and unknown property keys return
+`kMIDIUnknownProperty`. Copy-allocation failure preserves the previous name.
 
 MIDI 2/UMP, persistent object identities, arbitrary properties, device/entity
 management, BLE, network sessions and MIDI Thru remain outside this subset. Other
@@ -98,6 +109,11 @@ callback threads, copied bytes, timestamps and both callback refCons. Lifetime
 cases include queued source/client disposal, paused destination disposal, paused
 disconnect/reconnect, self port/client disposal, reentrant sends, old-handle
 rejection and CF-name finalization that reenters the registry.
+
+Name-property cases cover source/destination renaming, derived display names,
+retained snapshots, unchanged identity/routing, callback reentry, concurrent
+reads/renames/disposal, empty names and rejected arguments. The host adapter also
+injects a CF-string copy failure to check atomic failure and retained old values.
 
 The queue tests keep a callback paused, fill the real queue, verify explicit
 backpressure and check that a failed two-subscriber fanout leaves no partial
@@ -195,4 +211,7 @@ external implementation or copied sample/test fixture was used.
 - [Apple MIDIClientCreate](https://developer.apple.com/documentation/coremidi/midiclientcreate(_:_:_:_:)): optional callback and creator-runloop notification delivery.
 - [Apple MIDIEndpointGetEntity](https://developer.apple.com/documentation/coremidi/midiendpointgetentity(_:_:)): virtual endpoints have no entity.
 - [Apple QA1374](https://developer.apple.com/library/archive/qa/qa1374/_index.html): display names and caller ownership of returned CF strings; its sample implementation was not copied.
+- [Apple kMIDIPropertyName](https://developer.apple.com/documentation/coremidi/kmidipropertyname): the documented device/entity/endpoint name scope.
+- [Apple MIDIObjectSetStringProperty](https://developer.apple.com/documentation/coremidi/midiobjectsetstringproperty(_:_:_:)): string-property updates.
+- [Apple kMIDIPropertyDisplayName](https://developer.apple.com/documentation/coremidi/kmidipropertydisplayname): the display name is derived from device/endpoint names.
 - [MIDI Association status-byte table](https://midi.org/expanded-midi-1-0-messages-list): standard message encodings used to construct the original test events.

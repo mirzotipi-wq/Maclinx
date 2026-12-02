@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "campaign": "Maclinx Phase 2",
+  "requested_agents": 100,
+  "concurrency": {
+    "coordinator": 1,
+    "workers": 3
+  },
+  "agents_spawned": 24,
+  "agents": [
+    {
+      "id": "A001",
+      "task": "phase2_scope",
+      "status": "completed",
+      "outcome": "Established baseline, runtime critical path, twelve acceptance gates; read-only."
+    },
+    {
+      "id": "A002",
+      "task": "audio_audit",
+      "status": "completed",
+      "outcome": "Identified AU process dispatch, HAL forwarding, converter-selection and MIDI/sequence gaps; read-only."
+    },
+    {
+      "id": "A003",
+      "task": "build_audit",
+      "status": "completed",
+      "outcome": "Reproduced false guest PASS classification and identified installation identity and CI gaps; read-only."
+    },
+    {
+      "id": "A004",
+      "task": "guest_results",
+      "status": "completed",
+      "outcome": "Implemented exact result contracts for 25 probes; 63 failing baseline subcases; targeted tests pass."
+    },
+    {
+      "id": "A005",
+      "task": "au_dispatch",
+      "status": "completed",
+      "outcome": "Implemented AudioUnitProcess/Multiple and 32-bit RemovePropertyListener; original plugin assertions added; initial compilation blocked by provisioning."
+    },
+    {
+      "id": "A006",
+      "task": "runtime_identity",
+      "status": "completed",
+      "outcome": "Added retained-CMake/source/pin and runtime-file identity verification; 19 isolated Git/filesystem tests pass; self-attestation boundary explicit."
+    },
+    {
+      "id": "A007",
+      "task": "runtime_ci",
+      "status": "completed",
+      "outcome": "Added current-source core runtime CI workflow and staged owned-install/run cleanup; syntax/policy and failure propagation verified; actual CI pending."
+    },
+    {
+      "id": "A008",
+      "task": "au_native_contracts",
+      "status": "completed",
+      "outcome": "Production AU manager/dispatch executes50 assertions; old source16fail current0; Clang ASan/UBSan passes."
+    },
+    {
+      "id": "A009",
+      "task": "hal_services",
+      "status": "completed",
+      "outcome": "Implemented7 HAL forwarding wrappers; publicheaders/ABIs and wrapper contracts pass with ASanUBSan;virtualcontrols remainunsupported."
+    },
+    {
+      "id": "A010",
+      "task": "objc_core_probe",
+      "status": "completed",
+      "outcome": "Added Foundation-free original libobjc probe; strict x86_64 Mach-O object compilation and17 classifier tests pass; guestpending."
+    },
+    {
+      "id": "A011",
+      "task": "fast_ci",
+      "status": "completed",
+      "outcome": "Explicit GCC/Clang CI and required real signer regression;Clang35/35 GCC33/33 pass;GCC HAL portabilityfixed."
+    },
+    {
+      "id": "A012",
+      "task": "midi_properties",
+      "status": "completed",
+      "outcome": "Implemented endpointname mutation with CFowning snapshots;4580 native/sanitizerchecks andstrictDarwinobjectbuildspass."
+    },
+    {
+      "id": "A013",
+      "task": "guest_run_review",
+      "status": "completed",
+      "outcome": "Independent review verifiedexecmapping;reproduced identitysnapshotreplacement and outertimeout descendant gaps."
+    },
+    {
+      "id": "A014",
+      "task": "identity_review",
+      "status": "completed",
+      "outcome": "Independentidentityreview reproduced assemblyignoredsource omission and nested symlink wrongfile;19existingtestspass."
+    },
+    {
+      "id": "A015",
+      "task": "runtime_workflow_review",
+      "status": "completed",
+      "outcome": "Verified runtimeworkflow paths/policy; reproduced hydrated GitLFS false-dirty identityblocker."
+    },
+    {
+      "id": "A016",
+      "task": "guest_symlink_resolution",
+      "status": "completed",
+      "outcome": "Fixed componentordered guestsymlink resolution;7 beforefails;42 resolver and88 diagnostic tests pass."
+    },
+    {
+      "id": "A017",
+      "task": "guest_stage_lifecycle",
+      "status": "completed",
+      "outcome": "Fixed descendant timeout cleanup and same-identity pre/postcheck;23 guest tests pass including6 new lifecyclecases."
+    },
+    {
+      "id": "A018",
+      "task": "lfs_identity",
+      "status": "completed",
+      "outcome": "Preserved Git LFS normalization under isolated Git config;25 identity tests pass including5 offline LFS regressions."
+    },
+    {
+      "id": "A019",
+      "task": "midi_review",
+      "status": "completed",
+      "outcome": "Independent MIDI ownership/concurrency review found no defect; production routing/name suite4580 sanitizer checks pass."
+    },
+    {
+      "id": "A020",
+      "task": "au_review",
+      "status": "completed",
+      "outcome": "Verified newAUwrappers; found pre-existing legacyFloat32packing loss and32bitfixture ordering/wording followups."
+    },
+    {
+      "id": "A021",
+      "task": "hal_review",
+      "status": "completed",
+      "outcome": "Independent sevenwrapper signature,forwarding,C11linkage review passed; hardware/notification limits accurate."
+    },
+    {
+      "id": "A022",
+      "task": "carbon_float_dispatch",
+      "status": "running"
+    },
+    {
+      "id": "A023",
+      "task": "core_build_dependencies",
+      "status": "running"
+    },
+    {
+      "id": "A024",
+      "task": "dsp_contract_audit",
+      "status": "running"
+    }
+  ]
+}

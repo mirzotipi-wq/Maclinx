@@ -6,11 +6,14 @@
 #include <atomic>
 
 static std::atomic<void (*)(const char *)> releaseHook{nullptr};
+static std::atomic<bool> failNextCopy{false};
 
 extern "C" {
 void MXTestSetCFReleaseHook(void (*hook)(const char *)) { releaseHook.store(hook); }
+void MXTestFailNextCFStringCopy() { failNextCopy.store(true); }
 CFStringRef CFStringCreateCopy(CFAllocatorRef, CFStringRef value)
 {
+    if (failNextCopy.exchange(false)) return nullptr;
     if (!value) return nullptr;
     size_t bytes = std::strlen(value) + 1;
     char *copy = static_cast<char *>(std::malloc(bytes));

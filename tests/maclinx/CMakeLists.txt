@@ -92,6 +92,7 @@ maclinx_instrument(audio_listener_registry)
 maclinx_test(audio_listener_allocation "${AUDIO}/CoreAudio/tests/AudioHardwareListenerAllocationTest.cpp"
     "${AUDIO}/CoreAudio/AudioHardwareListenerRegistry.cpp")
 maclinx_instrument(audio_listener_allocation)
+include("${CMAKE_CURRENT_SOURCE_DIR}/coreaudio/hardware_service.cmake")
 
 set(VDSP "${MACLINX_ROOT}/src/frameworks/Accelerate/vecLib/vDSP")
 maclinx_test(vdsp_contracts "${VDSP}/tests/vDSPTest.c" "${VDSP}/src/arith.c"
@@ -141,6 +142,10 @@ maclinx_test(original_au_dsp audiounit/OriginalDSP.cpp audiounit/dsp_tests.cpp)
 target_link_libraries(original_au_dsp PRIVATE m)
 maclinx_instrument(original_au_dsp)
 
+# Execute AUv2 registration and typed dispatch against production owners.
+# Platform adapters are confined to the contract target.
+include("${CMAKE_CURRENT_SOURCE_DIR}/audiounit/host_contracts.cmake")
+
 maclinx_test(studio_mix integration/StudioMix.c integration/studio_mix_tests.cpp
     audiounit/OriginalDSP.cpp)
 target_link_libraries(studio_mix PRIVATE m)
@@ -159,3 +164,4 @@ maclinx_instrument(coremidi_local)
 add_test(NAME compatibility_python
     COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_*.py" -v)
 set_tests_properties(compatibility_python PROPERTIES TIMEOUT 120 LABELS "linux-host;diagnostics")
+include("${CMAKE_CURRENT_SOURCE_DIR}/signing/standalone.cmake")

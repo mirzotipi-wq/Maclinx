@@ -57,19 +57,23 @@ enum class Kind { client, input, output, source, destination };
 bool endpoint(Kind kind) { return kind == Kind::source || kind == Kind::destination; }
 bool port(Kind kind) { return kind == Kind::input || kind == Kind::output; }
 
+struct Name {
+    CFStringRef value;
+    explicit Name(CFStringRef label) : value(CFStringCreateCopy(kCFAllocatorDefault, label)) {}
+    ~Name() { if (value) CFRelease(value); }
+};
 struct Object {
     Kind kind;
     Id id = 0, client = 0;
-    CFStringRef name;
+    std::shared_ptr<Name> name;
     MIDIReadProc read;
     void *readContext;
     void *ref1 = nullptr, *ref2 = nullptr;
     bool live = true;
     size_t active = 0;
     Object(Kind type, CFStringRef label, MIDIReadProc callback, void *context)
-        : kind(type), name(CFStringCreateCopy(kCFAllocatorDefault, label)),
+        : kind(type), name(std::make_shared<Name>(label)),
           read(callback), readContext(context) {}
-    ~Object() { if (name) CFRelease(name); }
 };
 struct Connection {
     std::shared_ptr<Object> input, source;
@@ -204,7 +208,7 @@ public:
         if (!name || ((kind == Kind::input || kind == Kind::destination) && !read))
             return parameterError;
         auto object = std::make_shared<Object>(kind, name, read, context);
-        if (!object->name) return memoryError;
+        if (!object->name->value) return memoryError;
         std::lock_guard<std::mutex> lock(mutex);
         if (kind != Kind::client) {
             auto owner = lookup(client);
@@ -346,6 +350,22 @@ public:
     {
         std::lock_guard<std::mutex> lock(mutex);
         return lookup(value);
+    }
+    std::shared_ptr<Name> name(Id value)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto object = lookup(value);
+        return object ? object->name : nullptr;
+    }
+    OSStatus rename(Id value, std::shared_ptr<Name> replacement)
+    {
+        // The old CF owner retires after this lock, allowing CF finalizer reentry.
+        std::lock_guard<std::mutex> lock(mutex);
+        auto object = lookup(value);
+        if (!object) return kMIDIObjectNotFound;
+        if (!endpoint(object->kind)) return unsupported;
+        object->name.swap(replacement);
+        return 0;
     }
     OSStatus refcons(Id value, void **first, void **second, bool set)
     {
@@ -510,11 +530,12 @@ OSStatus MIDIObjectGetStringProperty(MIDIObjectRef value, CFStringRef key, CFStr
     *out = nullptr;
     if (!key) return parameterError;
     return statusCall([&]() -> OSStatus {
-        auto object = router().object(id(value));
-        if (!object) return kMIDIObjectNotFound;
+        auto name = router().name(id(value));
+        if (!name) return kMIDIObjectNotFound;
         if (integerProperty(key)) return kMIDIWrongPropertyType;
         if (!nameProperty(key)) return kMIDIUnknownProperty;
-        *out = CFStringCreateCopy(kCFAllocatorDefault, object->name);
+        // Keep an immutable snapshot while CF copying occurs outside the lock.
+        *out = CFStringCreateCopy(kCFAllocatorDefault, name->value);
         return *out ? 0 : memoryError;
     });
 }
@@ -530,7 +551,22 @@ OSStatus MIDIObjectGetIntegerProperty(MIDIObjectRef value, CFStringRef key, SInt
         return 0;
     });
 }
-OSStatus MIDIObjectSetStringProperty(MIDIObjectRef, CFStringRef, CFStringRef) { return unsupported; }
+OSStatus MIDIObjectSetStringProperty(MIDIObjectRef value, CFStringRef key, CFStringRef string)
+{
+    if (!key || !string) return parameterError;
+    return statusCall([&]() -> OSStatus {
+        auto object = router().object(id(value));
+        if (!object) return kMIDIObjectNotFound;
+        if (integerProperty(key)) return kMIDIWrongPropertyType;
+        if (!nameProperty(key)) return kMIDIUnknownProperty;
+        // Name is documented for devices/entities/endpoints. This process-local
+        // subset has only endpoints; displayName remains derived from that name.
+        if (!endpoint(object->kind) || !CFEqual(key, kMIDIPropertyName)) return unsupported;
+        auto replacement = std::make_shared<Name>(string);
+        if (!replacement->value) return memoryError;
+        return router().rename(id(value), std::move(replacement));
+    });
+}
 OSStatus MIDIObjectSetIntegerProperty(MIDIObjectRef, CFStringRef, SInt32) { return unsupported; }
 OSStatus MIDIRestart(void) { return unsupported; }
 OSStatus MIDISendSysex(MIDISysexSendRequest *) { return unsupported; }

@@ -88,6 +88,16 @@ AudioUnitAddPropertyListener(AudioUnit inUnit,
     return dispatchCall(inUnit, kAudioUnitAddPropertyListenerSelect, inID, inProc, inProcUserData);
 }
 
+#if !__LP64__
+OSStatus
+AudioUnitRemovePropertyListener(AudioUnit inUnit,
+    AudioUnitPropertyID inID,
+    AudioUnitPropertyListenerProc inProc)
+{
+    return dispatchCall(inUnit, kAudioUnitRemovePropertyListenerSelect, inID, inProc);
+}
+#endif
+
 OSStatus
 AudioUnitRemovePropertyListenerWithUserData(
     AudioUnit inUnit,
@@ -155,28 +165,28 @@ AudioUnitRender(AudioUnit inUnit,
 }
 
 OSStatus
-AudioUnitProcess (AudioUnit /*inUnit*/,
-         AudioUnitRenderActionFlags * _Nullable /*ioActionFlags*/,
-         const AudioTimeStamp * /*inTimeStamp*/,
-         UInt32 /*inNumberFrames*/,
-         AudioBufferList * /*ioData*/)
+AudioUnitProcess (AudioUnit inUnit,
+         AudioUnitRenderActionFlags * _Nullable ioActionFlags,
+         const AudioTimeStamp * inTimeStamp,
+         UInt32 inNumberFrames,
+         AudioBufferList * ioData)
 {
-    // TODO
-    return unimpErr;
+    return dispatchCall(inUnit, kAudioUnitProcessSelect, ioActionFlags, inTimeStamp, inNumberFrames, ioData);
 }
 
 OSStatus
-AudioUnitProcessMultiple(AudioUnit /*inUnit*/,
-         AudioUnitRenderActionFlags * _Nullable /*ioActionFlags*/,
-         const AudioTimeStamp * /*inTimeStamp*/,
-         UInt32 /*inNumberFrames*/,
-         UInt32 /*inNumberInputBufferLists*/,
-         const AudioBufferList * _Nonnull * _Nonnull /*inInputBufferLists*/,
-         UInt32 /*inNumberOutputBufferLists*/,
-         AudioBufferList * _Nonnull * _Nonnull /*ioOutputBufferLists*/)
+AudioUnitProcessMultiple(AudioUnit inUnit,
+         AudioUnitRenderActionFlags * _Nullable ioActionFlags,
+         const AudioTimeStamp * inTimeStamp,
+         UInt32 inNumberFrames,
+         UInt32 inNumberInputBufferLists,
+         const AudioBufferList * _Nonnull * _Nonnull inInputBufferLists,
+         UInt32 inNumberOutputBufferLists,
+         AudioBufferList * _Nonnull * _Nonnull ioOutputBufferLists)
 {
-    // TODO
-    return unimpErr;
+    return dispatchCall(inUnit, kAudioUnitProcessMultipleSelect, ioActionFlags, inTimeStamp,
+        inNumberFrames, inNumberInputBufferLists, inInputBufferLists,
+        inNumberOutputBufferLists, ioOutputBufferLists);
 }
 
 OSStatus

@@ -16,6 +16,7 @@ CFStringRef CFStringCreateCopy(CFAllocatorRef, CFStringRef);
 void CFRelease(CFTypeRef);
 unsigned char CFEqual(CFTypeRef, CFTypeRef);
 void MXTestSetCFReleaseHook(void (*)(const char *));
+void MXTestFailNextCFStringCopy(void);
 #ifdef __cplusplus
 }
 #endif

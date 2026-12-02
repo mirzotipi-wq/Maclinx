@@ -5,6 +5,46 @@ repository's public Objective-C runtime, Foundation, and pthread APIs through an
 x86-64 Mach-O executable. It uses manual reference counting deliberately. It
 contains no application-specific inputs or production instrumentation.
 
+## Core-only runtime probe
+
+`objc_core_contracts.m` is a separate original fixture for a core installation.
+It imports only public Objective-C runtime and C system headers, creates its
+own root class and subclass, and requires `-lobjc -lSystem` with no frameworks.
+It checks selector identity, dynamic registration and duplicate rejection,
+superclass and metaclass identity, typed message dispatch, class initialization
+order, inherited method replacement, subclass overrides, protocol construction
+and adoption, and instance allocation/disposal. The fixture provides its own
+`+initialize` implementation and observes its calls; it does not require
+`NSObject`, Foundation ownership, exceptions, a display, or device access.
+
+```sh
+python3 tools/compatibility/guest.py --probe runtime-objc-core --build-dir /tmp/maclinx-objc-core
+```
+
+This command only compiles a Mach-O object. Linking and running require the
+installed guest and the builder's matching runtime identity, as documented by
+`python3 tools/compatibility/guest.py --help`. The ten-second alarm fails a
+stalled probe; the guest launcher must also retain its external timeout.
+A passing execution must exit zero and emit one complete JSON summary with
+`schema_version: 1`, `probe: "objc_core_contracts"`, `status: "PASS"`, a positive
+integer `checks`, and integer `failures: 0`. A compile report is not that
+runtime summary. Registered protocols remain until process exit because the
+public API provides no protocol disposal function; instances are disposed
+before their class pairs.
+
+The core fixture was written from Apple's public contracts for
+[class allocation](https://developer.apple.com/documentation/objectivec/objc_allocateclasspair(_:_:_:)),
+[method addition](https://developer.apple.com/documentation/objectivec/class_addmethod(_:_:_:_:)),
+[method replacement](https://developer.apple.com/documentation/objectivec/class_replacemethod(_:_:_:_:)),
+[typed message dispatch](https://developer.apple.com/documentation/uikit/managing-functions-and-function-pointers),
+[class initialization](https://developer.apple.com/documentation/objectivec/nsobject-swift.class/initialize()),
+[protocol construction](https://developer.apple.com/documentation/objectivec/objc_allocateprotocol(_:)),
+[protocol adoption](https://developer.apple.com/documentation/objectivec/class_addprotocol(_:_:)),
+[instance disposal](https://developer.apple.com/documentation/objectivec/object_dispose),
+and [class disposal](https://developer.apple.com/documentation/objectivec/objc_disposeclasspair(_:)).
+Only public documentation and source SDK public declarations informed it;
+no external implementation or restricted source was used.
+
 ## Coverage
 
 | Area | Observable assertions |

@@ -1,6 +1,25 @@
 {
   "schema_version": 1,
   "probes": {
+    "runtime-objc-core": {
+      "sources": [
+        "tests/maclinx/runtime/objc_core_contracts.m"
+      ],
+      "libraries": [
+        "objc"
+      ],
+      "success_marker": "\"probe\":\"objc_core_contracts\",\"status\":\"PASS\"",
+      "result_contract": {
+        "format": "json",
+        "fields": {
+          "schema_version": 1,
+          "probe": "objc_core_contracts",
+          "status": "PASS",
+          "failures": 0
+        },
+        "checks_field": "checks"
+      }
+    },
     "runtime-objc": {
       "sources": [
         "tests/maclinx/runtime/objc_contracts.m"
@@ -11,19 +30,41 @@
       "libraries": [
         "objc"
       ],
-      "success_marker": "PASS runtime-objc assertions="
+      "success_marker": "PASS runtime-objc assertions=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS runtime-objc assertions=[1-9][0-9]* failures=0"
+      }
     },
     "runtime-mach": {
       "sources": [
         "tests/maclinx/runtime/mach_ipc.c"
       ],
-      "success_marker": "\"status\":\"PASS\""
+      "success_marker": "\"status\":\"PASS\"",
+      "result_contract": {
+        "format": "json",
+        "fields": {
+          "schema_version": 1,
+          "probe": "mach_ipc",
+          "status": "PASS"
+        },
+        "checks_field": "checks"
+      }
     },
     "runtime-dispatch": {
       "sources": [
         "tests/maclinx/runtime/dispatch_contracts.c"
       ],
-      "success_marker": "\"status\":\"PASS\""
+      "success_marker": "\"status\":\"PASS\"",
+      "result_contract": {
+        "format": "json",
+        "fields": {
+          "schema_version": 1,
+          "probe": "dispatch_contracts",
+          "status": "PASS"
+        },
+        "checks_field": "checks"
+      }
     },
     "foundation-values": {
       "sources": [
@@ -35,7 +76,11 @@
       "libraries": [
         "objc"
       ],
-      "success_marker": "PASS foundation-values assertions="
+      "success_marker": "PASS foundation-values assertions=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS foundation-values assertions=[1-9][0-9]* failures=0"
+      }
     },
     "foundation-scheduling": {
       "sources": [
@@ -47,7 +92,11 @@
       "libraries": [
         "objc"
       ],
-      "success_marker": "PASS foundation-scheduling assertions="
+      "success_marker": "PASS foundation-scheduling assertions=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS foundation-scheduling assertions=[1-9][0-9]* failures=0"
+      }
     },
     "corefoundation": {
       "sources": [
@@ -56,7 +105,16 @@
       "frameworks": [
         "CoreFoundation"
       ],
-      "success_marker": "\"probe\":\"corefoundation_contracts\",\"status\":\"PASS\""
+      "success_marker": "\"probe\":\"corefoundation_contracts\",\"status\":\"PASS\"",
+      "result_contract": {
+        "format": "json",
+        "fields": {
+          "schema_version": 1,
+          "probe": "corefoundation_contracts",
+          "status": "PASS"
+        },
+        "checks_field": "checks"
+      }
     },
     "studio-project": {
       "sources": [
@@ -70,7 +128,11 @@
       "libraries": [
         "objc"
       ],
-      "success_marker": "PASS studio-project assertions="
+      "success_marker": "PASS studio-project assertions=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS studio-project assertions=[1-9][0-9]* failures=0"
+      }
     },
     "studio": {
       "sources": [
@@ -102,7 +164,11 @@
       "arguments": [
         "--smoke"
       ],
-      "success_marker": "PASS studio-app assertions="
+      "success_marker": "PASS studio-app assertions=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS studio-app assertions=[1-9][0-9]* failures=0"
+      }
     },
     "coreaudio-base": {
       "sources": [
@@ -120,7 +186,11 @@
       "libraries": [
         "c++"
       ],
-      "success_marker": "PASS coreaudio-base assertions="
+      "success_marker": "PASS coreaudio-base assertions=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS coreaudio-base assertions=[1-9][0-9]* failures=0"
+      }
     },
     "hal-output-latency": {
       "sources": [
@@ -129,7 +199,11 @@
       "frameworks": [
         "CoreAudio"
       ],
-      "success_marker": "test_output_latency: OK"
+      "success_marker": "test_output_latency: OK",
+      "result_contract": {
+        "format": "line",
+        "pattern": "test_output_latency: OK \\(reported [0-9]+ frames, IOProc [0-9]+ frames ahead, buffer [1-9][0-9]*\\)"
+      }
     },
     "hal-object-ids": {
       "sources": [
@@ -139,7 +213,11 @@
         "CoreAudio",
         "CoreFoundation"
       ],
-      "success_marker": "test_object_ids: OK"
+      "success_marker": "test_object_ids: OK",
+      "result_contract": {
+        "format": "line",
+        "pattern": "test_object_ids: OK"
+      }
     },
     "hal-rate-follow": {
       "sources": [
@@ -150,7 +228,11 @@
         "CoreAudio",
         "CoreFoundation"
       ],
-      "success_marker": "test_hal_rate_follow: OK"
+      "success_marker": "test_hal_rate_follow: OK",
+      "result_contract": {
+        "format": "line",
+        "pattern": "test_hal_rate_follow: OK"
+      }
     },
     "component-contracts": {
       "sources": [
@@ -163,7 +245,11 @@
       "libraries": [
         "c++"
       ],
-      "success_marker": "PASS component-contracts assertions="
+      "success_marker": "PASS component-contracts assertions=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS component-contracts assertions=[1-9][0-9]* failures=0"
+      }
     },
     "component-current-source": {
       "sources": [
@@ -189,7 +275,11 @@
         "c++",
         "objc"
       ],
-      "success_marker": "PASS component-contracts assertions="
+      "success_marker": "PASS component-contracts assertions=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS component-contracts assertions=[1-9][0-9]* failures=0"
+      }
     },
     "original-au-host": {
       "sources": [
@@ -206,7 +296,11 @@
       "libraries": [
         "c++"
       ],
-      "success_marker": "PASS original-au-host"
+      "success_marker": "PASS original-au-host",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS original-au-host checks=[1-9][0-9]* scope=public-au-api-execution"
+      }
     },
     "coremidi-contracts": {
       "sources": [
@@ -220,7 +314,11 @@
       "libraries": [
         "c++"
       ],
-      "success_marker": "PASS coremidi.contracts checks="
+      "success_marker": "PASS coremidi.contracts checks=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS coremidi\\.contracts checks=[1-9][0-9]*"
+      }
     },
     "displaylink-contracts": {
       "sources": [
@@ -236,7 +334,11 @@
       ],
       "success_marker": "PASS displaylink-contracts checks=",
       "blocked_exit_code": 77,
-      "blocked_marker": "BLOCKED displaylink-contracts no-active-display"
+      "blocked_marker": "BLOCKED displaylink-contracts no-active-display",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS displaylink-contracts checks=[1-9][0-9]* scope=guest-callback-lifecycle"
+      }
     },
     "pixelmedia-contracts": {
       "sources": [
@@ -247,7 +349,11 @@
         "CoreVideo",
         "CoreFoundation"
       ],
-      "success_marker": "PASS pixelmedia-contracts checks="
+      "success_marker": "PASS pixelmedia-contracts checks=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS pixelmedia-contracts checks=[1-9][0-9]* failures=0 scope=guest-public-api"
+      }
     },
     "displaylink-current-source": {
       "sources": [
@@ -269,7 +375,11 @@
       "blocked_marker": "BLOCKED displaylink-contracts no-active-display",
       "system_include_dirs": [
         "src/external/cocotron/CoreGraphics/include"
-      ]
+      ],
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS displaylink-contracts checks=[1-9][0-9]* scope=guest-callback-lifecycle"
+      }
     },
     "pixelmedia-current-source": {
       "sources": [
@@ -310,6 +420,10 @@
         "src/frameworks/CoreVideo/src/CVOpenGLESTextureCache.c": [
           "-Wno-error=unused-parameter"
         ]
+      },
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS pixelmedia-contracts checks=[1-9][0-9]* failures=0 scope=guest-public-api"
       }
     },
     "accelerate-umbrella-c": {
@@ -319,7 +433,11 @@
       "frameworks": [
         "Accelerate"
       ],
-      "success_marker": "PASS accelerate-umbrella"
+      "success_marker": "PASS accelerate-umbrella",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS accelerate-umbrella"
+      }
     },
     "accelerate-umbrella-cpp": {
       "sources": [
@@ -328,7 +446,11 @@
       "frameworks": [
         "Accelerate"
       ],
-      "success_marker": "PASS accelerate-umbrella"
+      "success_marker": "PASS accelerate-umbrella",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS accelerate-umbrella"
+      }
     },
     "coremedia-time-current-source": {
       "sources": [
@@ -343,7 +465,11 @@
       "link_flags": [
         "-dead_strip"
       ],
-      "success_marker": "PASS coremedia-time"
+      "success_marker": "PASS coremedia-time",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS coremedia-time assertions=[1-9][0-9]* failures=0"
+      }
     },
     "av-reader-pcm": {
       "sources": [
@@ -358,7 +484,11 @@
       "libraries": [
         "objc"
       ],
-      "success_marker": "PASS reader-pcm-contracts checks="
+      "success_marker": "PASS reader-pcm-contracts checks=",
+      "result_contract": {
+        "format": "line",
+        "pattern": "PASS reader-pcm-contracts checks=[1-9][0-9]* failures=0 scope=public-guest-apis"
+      }
     },
     "studio-integration": {
       "sources": [
@@ -378,7 +508,17 @@
       "libraries": [
         "c++"
       ],
-      "success_marker": "\"schema\":\"maclinx.studio.integration.runtime.v1\",\"stage\":\"runtime\",\"result\":\"passed\""
+      "success_marker": "\"schema\":\"maclinx.studio.integration.runtime.v1\",\"stage\":\"runtime\",\"result\":\"passed\"",
+      "result_contract": {
+        "format": "json",
+        "fields": {
+          "schema": "maclinx.studio.integration.runtime.v1",
+          "stage": "runtime",
+          "result": "passed",
+          "failures": 0
+        },
+        "checks_field": "checks"
+      }
     }
   }
 }

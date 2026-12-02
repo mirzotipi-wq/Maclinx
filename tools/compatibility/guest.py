@@ -10,8 +10,11 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
+import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -21,6 +24,10 @@ MANIFEST = Path(__file__).with_name("guest-probes.json")
 _SPEC = importlib.util.spec_from_file_location("maclinx_guest_macho", Path(__file__).parent / "diagnostics/macho.py")
 macho = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(macho)
+_IDENTITY_SPEC = importlib.util.spec_from_file_location(
+    "maclinx_guest_identity", Path(__file__).with_name("runtime_identity.py"))
+runtime_identity = importlib.util.module_from_spec(_IDENTITY_SPEC)
+_IDENTITY_SPEC.loader.exec_module(runtime_identity)
 
 
 def installed_library(guest_root, path):
@@ -55,12 +62,31 @@ def run_stage(report, name, command, directory, timeout=120):
     report["stages"].append(stage)
     try:
         with log.open("w", encoding="utf-8") as output:
-            result = subprocess.run(stage["command"], stdin=subprocess.DEVNULL,
-                                    stdout=output, stderr=subprocess.STDOUT, timeout=timeout)
-        stage.update(status="passed" if result.returncode == 0 else "failed",
-                     returncode=result.returncode)
-    except subprocess.TimeoutExpired:
-        stage.update(status="failed", reason="timeout; possible hang, not proof of deadlock")
+            process = subprocess.Popen(stage["command"], stdin=subprocess.DEVNULL,
+                                       stdout=output, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+            try:
+                returncode = process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                # The launcher may have children still holding the log open.
+                # Signal only this stage's private group, even if its leader
+                # has already exited, and bound the subsequent reap as well.
+                try:
+                    if os.name == "posix":
+                        os.killpg(process.pid, signal.SIGKILL)
+                    else:
+                        process.kill()
+                except ProcessLookupError:
+                    pass
+                reason = "timeout; possible hang, not proof of deadlock"
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    reason += "; stage process could not be reaped within 5 seconds"
+                stage.update(status="failed", reason=reason)
+            else:
+                stage.update(status="passed" if returncode == 0 else "failed",
+                             returncode=returncode)
     except OSError as error:
         stage.update(status="blocked", reason=str(error))
     if stage["status"] != "passed":
@@ -68,27 +94,73 @@ def run_stage(report, name, command, directory, timeout=120):
     return stage
 
 
+def _unique_json_fields(pairs):
+    """Repeated keys cannot conceal a preceding failure or zero check count."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Repeated JSON result field")
+        result[key] = value
+    return result
+
+
+def _invalid_json_constant(value):
+    raise ValueError("Non-JSON numeric constant: " + value)
+
+
 def classify_guest_result(probe, stage, captured):
-    """A declared missing prerequisite is distinct from failure or a pass."""
+    """Require one complete summary matching the original probe's contract."""
     marker = probe["success_marker"]
-    failed_line = any(line.lstrip().startswith("FAIL ") for line in captured.splitlines())
-    if stage.get("returncode") == 0:
-        if marker not in captured or failed_line:
+    lines = captured.splitlines()
+    failed_line = any(re.match(r"\s*FAIL(?:\s|:|$)", line) for line in lines)
+    records = []
+    for line in lines:
+        if not line.lstrip().startswith("{"):
+            continue
+        try:
+            record = json.loads(line, object_pairs_hook=_unique_json_fields,
+                                parse_constant=_invalid_json_constant)
+        except ValueError:
+            failed_line = True
+            continue
+        if any(str(record.get(field, "")).lower() in ("fail", "failed")
+               for field in ("status", "result")):
+            failed_line = True
+        if "failures" in record and (type(record["failures"]) is not int or record["failures"] != 0):
+            failed_line = True
+        if "status" in record or "result" in record:
+            records.append(record)
+
+    contract = probe.get("result_contract", {})
+    clean_summary = False
+    if contract.get("format") == "json" and len(records) == 1:
+        summary = records[0]
+        expected = contract["fields"]
+        checks = summary.get(contract["checks_field"])
+        clean_summary = (all(type(summary.get(key)) is type(value) and summary[key] == value
+                             for key, value in expected.items())
+                         and type(checks) is int and checks > 0)
+    elif contract.get("format") == "line":
+        summaries = [line for line in lines if marker in line]
+        clean_summary = len(summaries) == 1 and re.fullmatch(contract["pattern"], summaries[0]) is not None
+    if type(stage.get("returncode")) is int and stage["returncode"] == 0:
+        if stage["status"] != "passed" or not clean_summary or failed_line:
             return "failed", "Successful exit without a clean required contract summary"
         return "passed", None
     blocked_code = probe.get("blocked_exit_code")
     blocked_marker = probe.get("blocked_marker")
     if (type(blocked_code) is int and blocked_code != 0 and blocked_marker
             and stage.get("returncode") == blocked_code
-            and blocked_marker in (line.strip() for line in captured.splitlines())
-            and marker not in captured and not failed_line):
+            and blocked_marker in (line.strip() for line in lines)
+            and marker not in captured and not records and not failed_line):
         return "blocked", "Probe reported its declared missing prerequisite"
-    return stage["status"], stage.get("reason")
+    return "blocked" if stage["status"] == "blocked" else "failed", stage.get("reason")
 
 
 def build_probe(name, output, *, clang="clang", linker="ld64.lld",
                 guest_root=Path("/usr/local/libexec/darling"), link=False, run=False,
-                signer="adhoc-sign", launcher="darling", signature_checker="adhoc-sign-check"):
+                signer="adhoc-sign", launcher="darling", signature_checker="adhoc-sign-check",
+                identity_path=None, launcher_mode="shell"):
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     probe = manifest["probes"][name]
     output = Path(output).resolve()
@@ -105,6 +177,13 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
     def finish():
         (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         return report
+
+    if launcher_mode not in ("shell", "exec"):
+        report.update(status="failed", reason="Unsupported guest launcher mode")
+        return finish()
+    if run and identity_path is None:
+        report.update(status="blocked", reason="Guest execution requires --runtime-identity from a matching current installation")
+        return finish()
 
     compiler = shutil.which(clang)
     if compiler is None:
@@ -176,6 +255,14 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
         report.update(status="blocked", reason="Guest execution requires adhoc-sign, adhoc-sign-check, darling and timeout on PATH")
         report["stages"].append({"stage": "guest-run", "status": "blocked"})
         return finish()
+    darling = str(Path(darling).resolve())
+    try:
+        report["runtime_identity"] = runtime_identity.verify_identity(
+            identity_path, repo_root=ROOT, guest_root=guest_root, launcher=darling)
+    except runtime_identity.IdentityError as error:
+        report.update(status="blocked", reason="Runtime identity could not be verified: " + str(error))
+        report["stages"].append({"stage": "runtime-identity", "status": "blocked"})
+        return finish()
     if run_stage(report, "sign", [signing_tool, str(binary)], output)["status"] != "passed":
         return finish()
     if run_stage(report, "verify-signature", [checker, str(binary)], output)["status"] != "passed":
@@ -185,14 +272,25 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
     artifact["signed"] = True
     # Only the caller's original probe is run; the tool never installs or restarts
     # a shared guest. timeout -s KILL and closed stdin follow the guest test guide.
-    command = [timeout_tool, "-s", "KILL", "120", darling, "shell",
-               "/Volumes/SystemRoot" + str(binary)] + probe.get("arguments", [])
+    # The exec subcommand accepts a host path and maps it into the guest itself.
+    # Shell mode instead passes the guest-visible path to the guest login shell.
+    executable = str(binary) if launcher_mode == "exec" else "/Volumes/SystemRoot" + str(binary)
+    command = [timeout_tool, "-s", "KILL", "120", darling, launcher_mode,
+               executable] + probe.get("arguments", [])
+    report["launcher_mode"] = launcher_mode
     stage = run_stage(report, "guest-run", command, output, timeout=130)
     try:
         captured = (output / "guest-run.log").read_text(encoding="utf-8", errors="replace")
     except OSError:
         captured = ""
     status, reason = classify_guest_result(probe, stage, captured)
+    try:
+        after_identity = runtime_identity.verify_identity(
+            identity_path, repo_root=ROOT, guest_root=guest_root, launcher=darling)
+        if after_identity["identity_sha256"] != report["runtime_identity"]["identity_sha256"]:
+            raise runtime_identity.IdentityError("Verified identity manifest was replaced")
+    except runtime_identity.IdentityError as error:
+        status, reason = "failed", "Runtime identity changed during execution: " + str(error)
     stage["status"] = status
     if reason:
         stage["reason"] = reason
@@ -214,6 +312,10 @@ def main(argv=None):
     parser.add_argument("--signer", default="adhoc-sign")
     parser.add_argument("--signature-checker", default="adhoc-sign-check")
     parser.add_argument("--launcher", default="darling")
+    parser.add_argument("--launcher-mode", choices=("shell", "exec"), default="shell",
+                        help="Use exec for a core-only installation without a guest login shell")
+    parser.add_argument("--runtime-identity", type=Path,
+                        help="Required for --run: identity generated from this checkout and its current installation")
     args = parser.parse_args(argv)
     if args.list:
         print(json.dumps(manifest, indent=2))
@@ -222,7 +324,8 @@ def main(argv=None):
         parser.error("--probe and --build-dir are required unless --list is used")
     report = build_probe(args.probe, args.build_dir, clang=args.clang, linker=args.linker,
                          guest_root=args.guest_root, link=args.link, run=args.run,
-                         signer=args.signer, launcher=args.launcher, signature_checker=args.signature_checker)
+                         signer=args.signer, launcher=args.launcher, signature_checker=args.signature_checker,
+                         identity_path=args.runtime_identity, launcher_mode=args.launcher_mode)
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "passed" else 2 if report["status"] == "blocked" else 1
 

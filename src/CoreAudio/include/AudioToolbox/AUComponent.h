@@ -269,6 +269,13 @@ AudioUnitAddPropertyListener( AudioUnit inUnit,
          AudioUnitPropertyListenerProc inProc,
          void * _Nullable inProcUserData);
 
+#if !__LP64__
+extern OSStatus
+AudioUnitRemovePropertyListener( AudioUnit inUnit,
+         AudioUnitPropertyID inID,
+         AudioUnitPropertyListenerProc inProc);
+#endif
+
 extern OSStatus
 AudioUnitRemovePropertyListenerWithUserData(
          AudioUnit inUnit,
