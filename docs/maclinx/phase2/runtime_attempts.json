@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "attempts": [
+    {
+      "run_id": 46802070578,
+      "source_commit": "ffda8dbcf87b1d907f9c01e98c198bc07a492b7b",
+      "workflow_url": "https://github.com/mirzotipi-wq/Maclinx/actions/runs/46802070578",
+      "artifact": {
+        "id": 15567966097,
+        "name": "maclinx-current-core-runtime-46802070578-1",
+        "sha256": "568725f245abc48b4f02e4890ca583b7e80b03f1d8a769d5149bc28610c70d62"
+      },
+      "configure": "passed",
+      "build": "passed",
+      "normal_install": "passed",
+      "source_install_identity": "passed",
+      "probes": [
+        {
+          "probe": "runtime-mach",
+          "compile": "passed",
+          "link": "passed",
+          "sign": "passed",
+          "signature_verification": "passed",
+          "guest_run_exit_code": 1,
+          "behavior_validated": false,
+          "assertions_reached": false,
+          "observed_error": "Timed out waiting for shellspawn in container"
+        },
+        {
+          "probe": "runtime-dispatch",
+          "compile": "passed",
+          "link": "passed",
+          "sign": "passed",
+          "signature_verification": "passed",
+          "guest_run_exit_code": 1,
+          "behavior_validated": false,
+          "assertions_reached": false,
+          "observed_error": "Timed out waiting for shellspawn in container"
+        },
+        {
+          "probe": "runtime-objc-core",
+          "compile": "passed",
+          "link": "passed",
+          "sign": "passed",
+          "signature_verification": "passed",
+          "guest_run_exit_code": 1,
+          "behavior_validated": false,
+          "assertions_reached": false,
+          "observed_error": "Timed out waiting for shellspawn in container"
+        },
+        {
+          "probe": "corefoundation",
+          "compile": "passed",
+          "link": "passed",
+          "sign": "passed",
+          "signature_verification": "passed",
+          "guest_run_exit_code": 1,
+          "behavior_validated": false,
+          "assertions_reached": false,
+          "observed_error": "Timed out waiting for shellspawn in container"
+        }
+      ],
+      "diagnosis": "The launcher did not reach the shellspawn socket readiness gate before submitting the probe. Exact underlying startup failure is not yet established.",
+      "evidence_gap": "The original collector copied only private/var/log after shutdown. The prefix has distinct var/log and private/var/log directories; shellspawn logs use var/log.",
+      "follow_up_commit": "8da06d206f96afc0532c4c6547ff9aaa3af19ac3",
+      "follow_up": "Capture both log trees before shutdown and enable supported DSERVER_LOG_LEVEL=debug."
+    }
+  ]
+}

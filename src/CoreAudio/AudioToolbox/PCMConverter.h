@@ -61,6 +61,7 @@ private:
 		Kind kind;
 		UInt32 channels;
 		UInt32 bits;			// significant bits of one sample
+		UInt32 fractionBits;		// explicit fixed-point fraction, or zero for ordinary PCM
 		UInt32 container;		// bytes per sample in memory
 		UInt32 frameBytes;		// bytes of one frame in one buffer
 		UInt32 buffers;			// 1 if interleaved, else one per channel

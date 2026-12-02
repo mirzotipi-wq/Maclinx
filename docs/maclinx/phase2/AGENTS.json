@@ -1,7 +1,8 @@
 {
+  "schema_version": 1,
   "requested_agents": 100,
   "concurrent_workers": 3,
-  "spawned_agents": 33,
+  "spawned_agents": 84,
   "agents": [
     {
       "id": "A001",
@@ -192,11 +193,318 @@
     {
       "id": "A032",
       "task": "pcm_audit",
-      "status": "running"
+      "status": "completed",
+      "outcome": "Reviewed PCM layouts,endian and validation boundaries;12730 assertions across480 cases pass;no supported-format defect found."
     },
     {
       "id": "A033",
       "task": "listener_delivery",
+      "status": "completed",
+      "outcome": "Reproduced internal listener owner-destructor reentry deadlock on allocation failure; public HAL reachability not established."
+    },
+    {
+      "id": "A034",
+      "task": "midi_packets",
+      "status": "completed",
+      "outcome": "Reviewed MIDI packet layout/capacity/traversal;4580 sanitizer checks pass, no established defect in supported Intel contract."
+    },
+    {
+      "id": "A035",
+      "task": "listener_exception",
+      "status": "completed",
+      "outcome": "Fixed internal listener owner release ordering on allocation failure;baseline timeout124, both sanitizer targets pass."
+    },
+    {
+      "id": "A036",
+      "task": "time_ranges",
+      "status": "completed",
+      "outcome": "Reproduced empty-range union widening contrary to documented minimal union;4 original host cases fail."
+    },
+    {
+      "id": "A037",
+      "task": "double_complex_conversion",
+      "status": "completed",
+      "outcome": "Implemented typed double packed/split conversion including canonical in-place permutation;29592 GCC/Clang sanitizer checks pass."
+    },
+    {
+      "id": "A038",
+      "task": "time_empty_union",
+      "status": "completed",
+      "outcome": "Fixed union with exactly one empty time range after validity checks;8 baseline failures,24816 repaired sanitizer assertions pass."
+    },
+    {
+      "id": "A039",
+      "task": "sequence_time_audit",
+      "status": "completed",
+      "outcome": "Ordinary tempo-map review sound; reproduced P3 subnormal BPM underflow in production conversion adapter, guest public probe compile only."
+    },
+    {
+      "id": "A040",
+      "task": "double_arithmetic_review",
+      "status": "completed",
+      "outcome": "Independent double arithmetic signature/order/stride/in-place review passed;148 sanitizer checks, no defect found."
+    },
+    {
+      "id": "A041",
+      "task": "track_editing_audit",
+      "status": "completed",
+      "outcome": "Production music-track editing adapter passed6 same-track/overlap/range cases; ordinary contracts reviewed, no finding."
+    },
+    {
+      "id": "A042",
+      "task": "float_complex_inplace",
+      "status": "completed",
+      "outcome": "Fixed float canonical in-place complex conversion using shared byte permutation;4032 baseline failures,all float/double/spectral lanes pass."
+    },
+    {
+      "id": "A043",
+      "task": "signing_tool_discovery",
+      "status": "completed",
+      "outcome": "Unified signing fixture tool discovery;required genuine signature check and6 packaging tests execute with versioned-only linker PATH."
+    },
+    {
+      "id": "A044",
+      "task": "time_mapping_audit",
+      "status": "completed",
+      "outcome": "Mapping constructor review passed;documented affine time/duration mapping APIs remain unimplemented stubs and require separate scope."
+    },
+    {
+      "id": "A045",
+      "task": "double_reductions",
+      "status": "completed",
+      "outcome": "Implemented typed double sum-of-squares and clipping;52 original cases pass GCC/Clang normal and sanitizer lanes."
+    },
+    {
+      "id": "A046",
+      "task": "samplebuffer_contracts",
+      "status": "completed",
+      "outcome": "Public-contract review found earliest sample PTS and missing-size subdivision error mismatches; initial SDK object blocked by CG headers."
+    },
+    {
+      "id": "A047",
+      "task": "complex_conversion_review",
+      "status": "completed",
+      "outcome": "Independent float/double canonical complex permutation review passed;fresh optimized sanitizer targets pass29592 double checks."
+    },
+    {
+      "id": "A048",
+      "task": "samplebuffer_fixes",
+      "status": "completed",
+      "outcome": "Fixed earliest sample PTS and CannotSubdivide error;original public regressions and production/fixture Darwin objects compile, runtime pending."
+    },
+    {
+      "id": "A049",
+      "task": "sequence_tempo_scaling",
+      "status": "completed",
+      "outcome": "Retained BPM and implemented scale-safe tempo arithmetic;original subnormal/overflow/normal sanitizer adapters pass and Darwin fixture compiles."
+    },
+    {
+      "id": "A050",
+      "task": "vdsp_guest_abi",
+      "status": "completed",
+      "outcome": "All10 new double APIs pass strict C/C++ Darwin x86_64 and i386 source ABI/object-symbol checks."
+    },
+    {
+      "id": "A051",
+      "task": "runtime_failure_analysis",
+      "status": "completed",
+      "outcome": "Diagnosed shared pre-shellspawn readiness failure and lost var/log evidence;correct exec mapping,exact startup failure remains unknown."
+    },
+    {
+      "id": "A052",
+      "task": "samplebuffer_review",
+      "status": "completed",
+      "outcome": "Independent samplebuffer review passed;4 actual-SDK Darwin objects compile without adapters;found missing per-sample attachments."
+    },
+    {
+      "id": "A053",
+      "task": "studio_mix_review",
+      "status": "completed",
+      "outcome": "Studio mix review found no defect;41216 checks and repeated deterministic PCM/metadata outputs match."
+    },
+    {
+      "id": "A054",
+      "task": "runtime_log_capture",
+      "status": "completed",
+      "outcome": "Captured both owned guest log trees before shutdown per probe and cleanup;9 production-shell fixtures pass, baseline misses both captures."
+    },
+    {
+      "id": "A055",
+      "task": "samplebuffer_probe",
+      "status": "completed",
+      "outcome": "Added strict CoreMedia samplebuffer guest probe with real framework dependencies;23 classifier tests andDarwin object compile pass."
+    },
+    {
+      "id": "A056",
+      "task": "sample_attachments",
+      "status": "completed",
+      "outcome": "Preserved per-sample attachments in callback children with CF ownership;original content/lifetime regressions and strict Darwin objects compile."
+    },
+    {
+      "id": "A057",
+      "task": "studio_audio_buffers",
+      "status": "completed",
+      "outcome": "Reviewed playback/capture buffer helpers and control flow;49735 native helper checks pass,no defect found,device callbacks remain unexecuted."
+    },
+    {
+      "id": "A058",
+      "task": "studio_project_review",
+      "status": "completed",
+      "outcome": "Studio project serialization/ownership review found no defect;strict object build blocked by uninitialized Foundation headers."
+    },
+    {
+      "id": "A059",
+      "task": "waveform_review",
+      "status": "completed",
+      "outcome": "Waveform binning/finite-input review passed93697 sanitizer checks;no defect found in original application helper."
+    },
+    {
+      "id": "A060",
+      "task": "graphics_workload_review",
+      "status": "completed",
+      "outcome": "263726 graphics helper checks pass; found interior rectangle extent collapse at large double coordinates, assigned A068."
+    },
+    {
+      "id": "A061",
+      "task": "tempo_review",
+      "status": "completed",
+      "outcome": "Independently reviewed tempo scaling; 200000 deterministic finite input pairs within 3 ULP of reference."
+    },
+    {
+      "id": "A062",
+      "task": "tempo_native_contracts",
+      "status": "completed",
+      "outcome": "Added real MusicSequenceTime.cpp host contract target with public headers; baseline 10 failures, repaired GCC and Clang sanitizer passes."
+    },
+    {
+      "id": "A063",
+      "task": "audiofile_pcm_review",
+      "status": "completed",
+      "outcome": "Public RIFF contract review predicts odd-byte padding issue; actual failure unconfirmed. Restricted-license superclass implementation left uninspected."
+    },
+    {
+      "id": "A064",
+      "task": "pcm_converter_review",
+      "status": "completed",
+      "outcome": "Reproduced fixed-point scaling defect and Linear complexity incorrectly using sinc; delegated fixes A065 and A066."
+    },
+    {
+      "id": "A065",
+      "task": "fixedpoint_pcm",
+      "status": "completed",
+      "outcome": "Corrected signed fixed-point scales, headroom and integer conversions; baseline 677 failures across 120 layouts, GCC and Clang sanitized regressions pass."
+    },
+    {
+      "id": "A066",
+      "task": "linear_resampling",
+      "status": "completed",
+      "outcome": "Implemented selected Linear interpolation in production resampler with partition/count/reset regressions; GCC and Clang sanitizer passes."
+    },
+    {
+      "id": "A067",
+      "task": "wave_alignment_probe",
+      "status": "completed",
+      "outcome": "Added original public API RIFF alignment/PCM readback probe for 8 cases; strict Darwin object compilation passes, behavior remains unexecuted."
+    },
+    {
+      "id": "A068",
+      "task": "graphics_extent_fix",
+      "status": "completed",
+      "outcome": "Repaired bounded graphics helper validation for interior extent collapse at large floating-point coordinates; baseline repro fails, GCC/Clang sanitizer 263736 checks pass."
+    },
+    {
+      "id": "A069",
+      "task": "fixedpoint_review",
+      "status": "completed",
+      "outcome": "Independent fixed-point review reproduced just-below-half rounding defect; supported scale/layout checks passed. Assigned repair A071."
+    },
+    {
+      "id": "A070",
+      "task": "linear_resampling_review",
+      "status": "completed",
+      "outcome": "42 rate pairs and eight stream lengths match independent interpolation and partition oracles; found pre-existing unchecked extreme-rate casts, assigned A072."
+    },
+    {
+      "id": "A071",
+      "task": "fixedpoint_rounding",
+      "status": "completed",
+      "outcome": "Repaired just-below-half fixed-point output rounding; 2880 adjacent half-step and 600 clipping inputs pass GCC/Clang sanitizers, original counterexample fixed."
+    },
+    {
+      "id": "A072",
+      "task": "pcm_rate_bounds",
+      "status": "completed",
+      "outcome": "Bounded PCM rate ratios, frame/count conversions and byte-size results; original extreme-rate sanitizer failure now returns rate error, GCC/Clang new and ordinary-rate oracles pass."
+    },
+    {
+      "id": "A073",
+      "task": "wave_probe_integration",
+      "status": "completed",
+      "outcome": "Registered exact eight-case public WAVE alignment guest probe with strict summary classifier; source-SDK object and 35 Python regressions pass, guest unexecuted."
+    },
+    {
+      "id": "A074",
+      "task": "audioqueue_lifecycle_audit",
+      "status": "completed",
+      "outcome": "Static AudioQueue audit found deferred disposal ignored and reset callbacks can re-enqueue despite documented error; no runtime evidence, public reset fixture assigned A077."
+    },
+    {
+      "id": "A075",
+      "task": "coremedia_attachment_review",
+      "status": "completed",
+      "outcome": "Independent sample attachment ownership review found no blocking defect; strict SDK compilation passes. Registered probe lacked attachment assertions, assigned A076."
+    },
+    {
+      "id": "A076",
+      "task": "samplebuffer_probe_attachments",
+      "status": "completed",
+      "outcome": "Extended registered samplebuffer probe with dynamic attachment and retained-child lifetime assertions; strict SDK object and six classifier tests pass, guest unexecuted."
+    },
+    {
+      "id": "A077",
+      "task": "audioqueue_reset_probe",
+      "status": "completed",
+      "outcome": "Added original no-playback AudioQueue reset callback re-enqueue probe with atomic gate, bounded completion and explicit blocked outcomes; strict SDK object passes."
+    },
+    {
+      "id": "A078",
+      "task": "pcm_bounds_review",
+      "status": "completed",
+      "outcome": "Independent PCM rate/index/size bounds review found no defect; current actual-source rate-boundary suite passes Clang ASan/UBSan/float-cast-overflow."
+    },
+    {
+      "id": "A079",
+      "task": "ci_dependency_audit",
+      "status": "completed",
+      "outcome": "Verified Clang/GCC dependency traces for four new production-source targets; no undeclared SDK submodule, external CF library or task-local header dependency."
+    },
+    {
+      "id": "A080",
+      "task": "audioqueue_probe_integration",
+      "status": "completed",
+      "outcome": "Registered original AudioQueue reset probe and strict typed blocked:false summary; SDK object, six new classifiers and 23 runner tests pass. Guest unexecuted."
+    },
+    {
+      "id": "A081",
+      "task": "patch_provenance_audit",
+      "status": "completed",
+      "outcome": "Campaign provenance/layering audit found no blocking issue or restricted-component, application-specific or dependency-pin changes."
+    },
+    {
+      "id": "A082",
+      "task": "probe_contract_review",
+      "status": "completed",
+      "outcome": "All 29 positive probe contracts accepted and 431 false-pass counterexamples rejected; 27 selected classifier tests pass."
+    },
+    {
+      "id": "A083",
+      "task": "phase2_acceptance_review",
+      "status": "completed",
+      "outcome": "Mapped ten gates: host and selected core build evidence established; guest startup, complete owners, audio and GUI remain blocked."
+    },
+    {
+      "id": "A084",
+      "task": "runtime_probe_review",
       "status": "running"
     }
   ]

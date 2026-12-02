@@ -1,4 +1,4 @@
-# CoreMedia rational-time contracts
+# CoreMedia public contracts
 
 `time_contracts.c` is an original public-API test of `CMTime`, `CMTimeRange` and
 the existing mapping constructors. It executes the actual production
@@ -158,3 +158,59 @@ timebase/clock synchronization, sample-buffer timing, realtime deadlines or
 hardware. Existing ratio/float multiplication, range mapping and description/
 serialization generic stubs were not implemented by this assignment. No
 macOS black-box execution was used to infer undocumented behavior.
+
+## Sample-buffer timestamp and iteration guest probe
+
+`samplebuffer_contracts.c` is an original fixture for
+`CMSampleBufferGetPresentationTimeStamp` and
+`CMSampleBufferCallForEachSample`. It checks the earliest presentation time
+across explicit entries (including mixed scales and a negative timestamp),
+shared timing, missing timing, single-sample callback views, callback order,
+early-stop error propagation and the cannot-subdivide result without sample
+sizes. It also checks each child's distinct sample size, duration, presentation
+and decode timestamps, boolean attachment and dynamically allocated `CFData`
+attachment. The fixture releases its own data references before iteration,
+retains all three callback children, releases the parent, and checks the same
+child properties again before releasing each child. Attachment checks compare
+contents only; dictionary identity and mutation sharing are outside this
+contract. Callback indices are checked before indexing the fixture arrays.
+Its public contract sources are linked in the fixture.
+
+The manifest name is `coremedia-samplebuffer`. It compiles only the original
+fixture and requires installed **CoreMedia and CoreFoundation** for linking
+and execution. There are no fake CF objects, native adapters or source-linked
+replacement frameworks in this probe. CoreMedia is outside the `core` build;
+the required core-runtime CI set remains `runtime-mach`, `runtime-dispatch`,
+`runtime-objc-core` and `corefoundation`.
+
+```sh
+python3 tools/compatibility/guest.py --probe coremedia-samplebuffer \
+  --build-dir /tmp/maclinx-samplebuffer-objects
+
+python3 tools/compatibility/guest.py --probe coremedia-samplebuffer \
+  --build-dir /tmp/maclinx-samplebuffer-link \
+  --guest-root /path/to/identified/guest --link
+```
+
+The fixture counts every assertion and always emits one JSON summary with
+`schema_version: 1`, `probe: "samplebuffer_contracts"`, `status`, `checks` and
+`failures`. Passing requires a successful guest process and exactly one valid
+summary with `status: "PASS"`, a positive integer `checks` and integer
+`failures: 0`. A failing assertion emits a `FAIL` line, sets the summary status
+to `FAIL` and returns a nonzero exit code. The original human-readable success
+line alone no longer qualifies as execution evidence.
+
+`tests/maclinx/runtime/test_samplebuffer_probe.py` uses original success and
+failure strings to test the actual runner classifier. It rejects missing or
+mistyped fields, another probe's identity, zero checks, nonzero failures,
+duplicate or malformed summaries, an assertion failure adjacent to a success
+summary, and a failed process carrying a success summary. These are host
+classification tests, not executions of CoreMedia.
+
+The fixture passes strict `-Wall -Wextra -Werror` x86-64 Darwin object
+compilation through the actual source SDK. This establishes declaration and
+object compatibility only; no sample-buffer guest execution or framework-link
+success is claimed here. Runtime assertions require a coordinated installed
+guest with both real frameworks and the runner's normal runtime identity,
+signing and bounded execution checks. The fixture does not qualify the entire
+sample-buffer API, allocation-failure handling or hardware behavior.

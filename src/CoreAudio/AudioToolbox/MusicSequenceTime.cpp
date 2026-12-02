@@ -38,16 +38,36 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 namespace
 {
 
-// From time (in beats) on, the sequence advances at beatsPerSecond.
+// From time (in beats) on, the sequence advances at beatsPerMinute.
 struct TempoPoint
 {
 	MusicTimeStamp time;
-	Float64 beatsPerSecond;
+	Float64 beatsPerMinute;
 };
 
-Float64 beatsPerSecond(Float64 tempo)
+// ExtendedTempoEvent specifies beats per minute. Keep that value intact: dividing a
+// positive subnormal tempo by 60 can round it to zero. Separating binary exponents
+// also avoids overflowing a temporary beats * 60 or seconds * tempo when the final
+// conversion is representable.
+// https://developer.apple.com/documentation/audiotoolbox/extendedtempoevent
+Float64 secondsAtTempo(Float64 beats, Float64 tempo)
 {
-	return tempo / 60.0;
+	if (!std::isfinite(beats) || !std::isfinite(tempo) || tempo <= 0)
+		return beats / (tempo / 60.0);
+	int beatsExponent, tempoExponent;
+	const Float64 beatsFraction = std::frexp(beats, &beatsExponent);
+	const Float64 tempoFraction = std::frexp(tempo, &tempoExponent);
+	return std::scalbn((beatsFraction * 60.0) / tempoFraction, beatsExponent - tempoExponent);
+}
+
+Float64 beatsAtTempo(Float64 seconds, Float64 tempo)
+{
+	if (!std::isfinite(seconds) || !std::isfinite(tempo) || tempo <= 0)
+		return seconds * (tempo / 60.0);
+	int secondsExponent, tempoExponent;
+	const Float64 secondsFraction = std::frexp(seconds, &secondsExponent);
+	const Float64 tempoFraction = std::frexp(tempo, &tempoExponent);
+	return std::scalbn((secondsFraction * tempoFraction) / 60.0, secondsExponent + tempoExponent);
 }
 
 // The tempo before the first tempo event, and in a sequence without one, is the 120 beats per minute the
@@ -63,10 +83,10 @@ std::vector<TempoPoint> tempoMap(const OpaqueMusicSequence* sequence)
 			continue;
 		ExtendedTempoEvent tempo;
 		std::memcpy(&tempo, event.data.data(), sizeof(tempo));
-		map.push_back({ event.time, beatsPerSecond(tempo.bpm) });
+		map.push_back({ event.time, tempo.bpm });
 	}
 	if (map.empty() || map.front().time > 0)
-		map.insert(map.begin(), { 0.0, beatsPerSecond(kDefaultTempo) });
+		map.insert(map.begin(), { 0.0, kDefaultTempo });
 	return map;
 }
 
@@ -112,14 +132,14 @@ Float64 musicimpl::secondsForBeats(const OpaqueMusicSequence* sequence, MusicTim
 		return beats;
 	const std::vector<TempoPoint> map = tempoMap(sequence);
 	if (beats < 0)
-		return beats / map.front().beatsPerSecond;
+		return secondsAtTempo(beats, map.front().beatsPerMinute);
 
 	Float64 seconds = 0;
 	for (size_t i = 0; i < map.size() && map[i].time < beats; i++)
 	{
 		// The last tempo holds for ever.
 		MusicTimeStamp end = i + 1 < map.size() ? std::min(map[i + 1].time, beats) : beats;
-		seconds += (end - map[i].time) / map[i].beatsPerSecond;
+		seconds += secondsAtTempo(end - map[i].time, map[i].beatsPerMinute);
 	}
 	return seconds;
 }
@@ -130,14 +150,14 @@ MusicTimeStamp musicimpl::beatsForSeconds(const OpaqueMusicSequence* sequence, F
 		return seconds;
 	const std::vector<TempoPoint> map = tempoMap(sequence);
 	if (seconds < 0)
-		return seconds * map.front().beatsPerSecond;
+		return beatsAtTempo(seconds, map.front().beatsPerMinute);
 
 	Float64 remaining = seconds;
 	for (size_t i = 0; i < map.size(); i++)
 	{
-		const Float64 length = i + 1 < map.size() ? (map[i + 1].time - map[i].time) / map[i].beatsPerSecond : INFINITY;
+		const Float64 length = i + 1 < map.size() ? secondsAtTempo(map[i + 1].time - map[i].time, map[i].beatsPerMinute) : INFINITY;
 		if (remaining <= length)
-			return map[i].time + remaining * map[i].beatsPerSecond;
+			return map[i].time + beatsAtTempo(remaining, map[i].beatsPerMinute);
 		remaining -= length;
 	}
 	return 0;

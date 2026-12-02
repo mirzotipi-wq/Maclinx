@@ -23,6 +23,7 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 
 // The conversion rules below follow the public AudioConverter documentation. Where it
 // is silent, the behaviour that was observed on macOS is matched and marked QUIRK.
@@ -31,6 +32,31 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 namespace {
 
 const double kPi = 3.14159265358979323846;
+// The upper endpoint is exclusive: INT64_MAX rounds up when converted to double.
+const double kFrameIndexLimit = 9223372036854775808.0;
+const UInt32 kMaximumResamplerLobes = 32;
+
+OSStatus validateSampleRates(double input, double output)
+{
+	if (!std::isfinite(input) || input < 0)
+		return kAudioConverterErr_InputSampleRateOutOfRange;
+	if (!std::isfinite(output) || output < 0)
+		return kAudioConverterErr_OutputSampleRateOutOfRange;
+	// Preserve the existing unspecified-rate, non-resampling path.
+	if (input == 0 || output == 0)
+		return noErr;
+
+	const double step = input / output;
+	const double ratio = output / input;
+	// Bound the conversion by its frame-index representation, not an audio-rate
+	// ceiling. The widest supported sinc kernel must also fit those indices.
+	if (!std::isfinite(step) || ratio == 0 ||
+		kMaximumResamplerLobes / std::min(1.0, ratio) >= kFrameIndexLimit)
+		return kAudioConverterErr_InputSampleRateOutOfRange;
+	if (!std::isfinite(ratio) || step == 0 || ratio >= kFrameIndexLimit)
+		return kAudioConverterErr_OutputSampleRateOutOfRange;
+	return noErr;
+}
 
 double bessel0(double x)
 {
@@ -52,19 +78,28 @@ inline uint64_t swap64(uint64_t v) { return __builtin_bswap64(v); }
 
 }
 
-// A windowed-sinc resampler for any rate ratio. The kernel is a Kaiser-windowed sinc whose
-// cutoff is lowered when reducing the rate, so that nothing above the new Nyquist rate folds back.
+// Streaming linear interpolation or windowed-sinc resampling. The sinc cutoff is
+// lowered when reducing the rate; the explicitly selected linear algorithm does
+// not apply an antialiasing filter.
 class __attribute__((visibility("hidden"))) PCMResampler
 {
 public:
-	PCMResampler(double inRate, double outRate, UInt32 channels, UInt32 quality)
-	: m_step(inRate / outRate), m_ratio(outRate / inRate), m_channels(channels), m_buffers(channels)
+	PCMResampler(double inRate, double outRate, UInt32 channels, UInt32 quality, UInt32 complexity)
+	: m_step(inRate / outRate), m_ratio(outRate / inRate), m_channels(channels),
+	  m_linear(complexity == kAudioConverterSampleRateConverterComplexity_Linear), m_buffers(channels)
 	{
+		if (m_linear)
+		{
+			// Linear selects interpolation between adjacent input samples.
+			// https://developer.apple.com/documentation/audiotoolbox/kaudioconvertersamplerateconvertercomplexity_linear
+			m_span = 1;
+			return;
+		}
 		m_cutoff = std::min(1.0, m_ratio);
 
 		// Half width of the kernel in units of (scaled) input samples
 		if (quality >= kAudioConverterQuality_Max)
-			m_lobes = 32;
+			m_lobes = kMaximumResamplerLobes;
 		else if (quality >= kAudioConverterQuality_High)
 			m_lobes = 24;
 		else if (quality >= kAudioConverterQuality_Medium)
@@ -94,31 +129,47 @@ public:
 		m_buffers[channel].insert(m_buffers[channel].end(), data, data + frames);
 	}
 
+	bool canAppend(UInt32 frames) const
+	{
+		return frames <= std::numeric_limits<int64_t>::max() - m_inputFrames;
+	}
 	void inputAppended(UInt32 frames) { m_inputFrames += frames; }
 
 	// Produces up to maxFrames, in planar form. Without flushing, output that would need
 	// input that has not arrived yet waits. When flushing, the end of the stream is silence and
 	// the output stops at the length implied by the input length.
-	UInt32 produce(std::vector<std::vector<double>>& out, UInt32 maxFrames, bool flushing)
+	OSStatus produce(std::vector<std::vector<double>>& out, UInt32 maxFrames, bool flushing, UInt32& produced)
 	{
-		UInt32 produced = 0;
+		produced = 0;
 
 		for (auto& channel : out)
 			channel.clear();
 
-		const int64_t target = int64_t(std::llround(double(m_inputFrames) * m_ratio));
+		const double targetFrames = std::round(double(m_inputFrames) * m_ratio);
+		if (!std::isfinite(targetFrames) || targetFrames >= kFrameIndexLimit)
+			return kAudioConverterErr_OutputSampleRateOutOfRange;
+		const int64_t target = int64_t(targetFrames);
 
 		while (produced < maxFrames)
 		{
-			if (flushing && m_outputFrames >= target)
+			// With linear's short lookahead, a downsampled stream can end
+			// before even one output frame is due. Do not emit that frame early.
+			if ((flushing || m_linear) && m_outputFrames >= target)
 				break;
 
 			const double position = double(m_outputFrames) * m_step;
-			const int64_t first = int64_t(std::ceil(position - m_span));
-			const int64_t last = int64_t(std::floor(position + m_span));
+			const double firstFrame = m_linear ? std::floor(position) : std::ceil(position - m_span);
+			const double lastFrame = m_linear ? std::ceil(position) : std::floor(position + m_span);
+			if (!(firstFrame >= -kFrameIndexLimit && firstFrame < kFrameIndexLimit &&
+				lastFrame >= -kFrameIndexLimit && lastFrame < kFrameIndexLimit))
+				return kAudioConverterErr_InputSampleRateOutOfRange;
+			const int64_t first = int64_t(firstFrame);
+			const int64_t last = int64_t(lastFrame);
 
 			if (!flushing && last >= m_base + int64_t(m_buffers[0].size()))
 				break;
+			if (m_outputFrames == std::numeric_limits<int64_t>::max())
+				return kAudioConverterErr_OutputSampleRateOutOfRange;
 
 			for (UInt32 c = 0; c < m_channels; c++)
 				out[c].push_back(evaluate(c, position, first, last));
@@ -128,7 +179,7 @@ public:
 		}
 
 		trim();
-		return produced;
+		return noErr;
 	}
 
 	void reset()
@@ -147,6 +198,15 @@ private:
 	{
 		const std::vector<double>& buffer = m_buffers[channel];
 		const int64_t end = m_base + int64_t(buffer.size());
+		if (m_linear)
+		{
+			const double left = (first >= m_base && first < end) ? buffer[size_t(first - m_base)] : 0.0;
+			if (first == last)
+				return left;
+			const double right = (last >= m_base && last < end) ? buffer[size_t(last - m_base)] : 0.0;
+			const double fraction = position - double(first);
+			return (1.0 - fraction) * left + fraction * right;
+		}
 		double sum = 0, weights = 0;
 
 		for (int64_t n = first; n <= last; n++)
@@ -172,12 +232,15 @@ private:
 	void trim()
 	{
 		const double position = double(m_outputFrames) * m_step;
-		const int64_t keepFrom = int64_t(std::ceil(position - m_span)) - 1;
+		const double keepFrom = std::ceil(position - m_span) - 1;
 
 		if (keepFrom <= m_base)
 			return;
 
-		const int64_t drop = std::min<int64_t>(keepFrom - m_base, int64_t(m_buffers[0].size()));
+		const int64_t end = m_base + int64_t(m_buffers[0].size());
+		// Clamp before narrowing, including when the next position exceeds the
+		// index range after a very large but supported downsampling step.
+		const int64_t drop = keepFrom >= double(end) ? end - m_base : int64_t(keepFrom) - m_base;
 		for (auto& buffer : m_buffers)
 			buffer.erase(buffer.begin(), buffer.begin() + drop);
 		m_base += drop;
@@ -188,6 +251,7 @@ private:
 
 	double m_step, m_ratio, m_cutoff = 1, m_span = 0;
 	UInt32 m_channels;
+	bool m_linear;
 	UInt32 m_lobes = 16;
 	std::vector<double> m_table;
 	std::vector<std::vector<double>> m_buffers;
@@ -206,15 +270,23 @@ OSStatus PCMConverter::describe(const AudioStreamBasicDescription* asbd, Layout&
 
 	const bool isFloat = (asbd->mFormatFlags & kAudioFormatFlagIsFloat) != 0;
 	const UInt32 bits = asbd->mBitsPerChannel;
+	const UInt32 fractionBits = (asbd->mFormatFlags & kLinearPCMFormatFlagsSampleFractionMask)
+		>> kLinearPCMFormatFlagsSampleFractionShift;
 
 	// Checked before the sizes: a format of an unsupported depth is a format error, not a bad parameter
 	if (isFloat ? (bits != 32 && bits != 64) : (bits != 8 && bits != 16 && bits != 24 && bits != 32))
+		return kAudioConverterErr_FormatNotSupported;
+
+	// Support signed fixed point with a sign bit outside the fraction. The
+	// unsigned bias and fractions consuming the sign bit are not established.
+	if (fractionBits && (isFloat || !(asbd->mFormatFlags & kAudioFormatFlagIsSignedInteger) || fractionBits >= bits))
 		return kAudioConverterErr_FormatNotSupported;
 
 	l.asbd = *asbd;
 	l.kind = isFloat ? Kind::Float : Kind::Int;
 	l.channels = asbd->mChannelsPerFrame;
 	l.bits = bits;
+	l.fractionBits = fractionBits;
 	l.bigEndian = (asbd->mFormatFlags & kAudioFormatFlagIsBigEndian) != 0;
 	l.alignedHigh = (asbd->mFormatFlags & kAudioFormatFlagIsAlignedHigh) != 0;
 	l.isSigned = isFloat || (asbd->mFormatFlags & kAudioFormatFlagIsSignedInteger) != 0;
@@ -255,7 +327,10 @@ OSStatus PCMConverter::validate(const AudioStreamBasicDescription* src, const Au
 	OSStatus status = describe(src, a);
 	if (status != noErr)
 		return status;
-	return describe(dst, b);
+	status = describe(dst, b);
+	if (status != noErr)
+		return status;
+	return validateSampleRates(src->mSampleRate, dst->mSampleRate);
 }
 
 PCMConverter::PCMConverter(const AudioStreamBasicDescription* src, const AudioStreamBasicDescription* dst)
@@ -395,7 +470,10 @@ double PCMConverter::readNormalized(const Layout& l, const uint8_t* p)
 		return d;
 	}
 
-	return double(readInt(l, p)) / std::ldexp(1.0, int(l.bits) - 1);
+	// The public fraction field specifies the binary point independently of
+	// sample width, preserving fixed-point headroom above full-scale audio.
+	// https://developer.apple.com/documentation/coreaudiotypes/klinearpcmformatflagssamplefractionshift
+	return std::ldexp(double(readInt(l, p)), -int(l.fractionBits ? l.fractionBits : l.bits - 1));
 }
 
 // Rounds a normalized value (full scale is +-1.0) to an integer sample, clipping at the ends
@@ -469,6 +547,28 @@ void PCMConverter::writeNormalized(const Layout& l, uint8_t* p, double value)
 		return;
 	}
 
+	if (l.fractionBits)
+	{
+		const int64_t lo = -(int64_t(1) << (l.bits - 1));
+		const int64_t hi = (int64_t(1) << (l.bits - 1)) - 1;
+		const double scaled = std::ldexp(value, int(l.fractionBits));
+		// Clip to the actual container range, not to normalized audio's +/-1
+		// or the ordinary 32-bit PCM conversion's observed float precision cap.
+		int64_t rounded;
+		if (std::isnan(scaled) || scaled <= double(lo))
+			rounded = lo;
+		else if (scaled >= double(hi))
+			rounded = hi;
+		else
+		{
+			// Adding 0.5 first can round the value just below a half step
+			// onto the tie. Split the integral and fractional parts instead.
+			const double integral = std::floor(scaled);
+			rounded = int64_t(integral) + (scaled - integral >= 0.5);
+		}
+		writeInt(l, p, rounded);
+		return;
+	}
 	writeInt(l, p, floatToInt(value, l.bits));
 }
 
@@ -482,7 +582,16 @@ void PCMConverter::writeSilence(const Layout& l, uint8_t* p)
 
 void PCMConverter::convertOne(const uint8_t* in, uint8_t* out) const
 {
-	if (m_src.kind == Kind::Float || m_dst.kind == Kind::Float)
+	if (m_src.fractionBits && m_dst.kind == Kind::Int && !m_dst.fractionBits)
+	{
+		// Ordinary integer PCM has an implicit binary scale. A fixed-point
+		// source retains integer precision and does not use float-input quirks.
+		Layout destination = m_dst;
+		destination.fractionBits = destination.bits - 1;
+		writeNormalized(destination, out, readNormalized(m_src, in));
+		return;
+	}
+	if (m_src.kind == Kind::Float || m_dst.kind == Kind::Float || m_src.fractionBits || m_dst.fractionBits)
 	{
 		writeNormalized(m_dst, out, readNormalized(m_src, in));
 		return;
@@ -663,8 +772,11 @@ OSStatus PCMConverter::fillComplex(AudioConverterRef owner, AudioConverterComple
 OSStatus PCMConverter::fillWithResampling(AudioConverterRef owner, AudioConverterComplexInputDataProc proc, void* opaque,
 	std::vector<uint8_t*>& out, UInt32 capacity, UInt32& produced)
 {
+	OSStatus status = validateSampleRates(m_src.asbd.mSampleRate, m_dst.asbd.mSampleRate);
+	if (status != noErr)
+		return status;
 	if (!m_resampler)
-		m_resampler.reset(new PCMResampler(m_src.asbd.mSampleRate, m_dst.asbd.mSampleRate, m_dst.channels, m_quality));
+		m_resampler.reset(new PCMResampler(m_src.asbd.mSampleRate, m_dst.asbd.mSampleRate, m_dst.channels, m_quality, m_complexity));
 
 	std::vector<std::vector<double>> planar(m_dst.channels);
 	InputList input;
@@ -673,7 +785,8 @@ OSStatus PCMConverter::fillWithResampling(AudioConverterRef owner, AudioConverte
 
 	while (produced < capacity)
 	{
-		const UInt32 n = m_resampler->produce(planar, capacity - produced, m_flushing);
+		UInt32 n;
+		status = m_resampler->produce(planar, capacity - produced, m_flushing, n);
 
 		for (UInt32 f = 0; f < n; f++)
 		{
@@ -681,6 +794,8 @@ OSStatus PCMConverter::fillWithResampling(AudioConverterRef owner, AudioConverte
 				writeNormalized(m_dst, sample(m_dst, out, produced + f, c), planar[c][f]);
 		}
 		produced += n;
+		if (status != noErr)
+			return status;
 
 		if (produced == capacity)
 			break;
@@ -694,7 +809,8 @@ OSStatus PCMConverter::fillWithResampling(AudioConverterRef owner, AudioConverte
 		}
 
 		AudioBufferList* list = input.list();
-		UInt32 wanted = std::min<UInt32>(4096, UInt32((capacity - produced) * m_resampler->inputPerOutput()) + 16);
+		const double estimate = (capacity - produced) * m_resampler->inputPerOutput();
+		UInt32 wanted = UInt32(std::min(4080.0, estimate)) + 16;
 
 		list->mNumberBuffers = m_src.buffers;
 		for (UInt32 i = 0; i < m_src.buffers; i++)
@@ -704,7 +820,7 @@ OSStatus PCMConverter::fillWithResampling(AudioConverterRef owner, AudioConverte
 			list->mBuffers[i].mData = nullptr;
 		}
 
-		OSStatus status = proc(owner, &wanted, list, nullptr, opaque);
+		status = proc(owner, &wanted, list, nullptr, opaque);
 		if (status != noErr)
 			return status;
 
@@ -731,6 +847,8 @@ OSStatus PCMConverter::fillWithResampling(AudioConverterRef owner, AudioConverte
 
 		if (got == 0)
 			return noErr;
+		if (!m_resampler->canAppend(got))
+			return kAudioConverterErr_InputSampleRateOutOfRange;
 
 		for (UInt32 c = 0; c < m_dst.channels; c++)
 		{
@@ -885,23 +1003,35 @@ OSStatus PCMConverter::getProperty(AudioConverterPropertyID id, UInt32* ioSize, 
 			break;
 		case kAudioConverterPropertyCalculateOutputBufferSize:
 		{
-			const UInt32 srcFrame = m_src.frameBytes * (m_src.buffers == 1 ? 1 : m_src.channels);
-			const UInt32 dstFrame = m_dst.frameBytes * (m_dst.buffers == 1 ? 1 : m_dst.channels);
+			const uint64_t srcFrame = uint64_t(m_src.frameBytes) * (m_src.buffers == 1 ? 1 : m_src.channels);
+			const uint64_t dstFrame = uint64_t(m_dst.frameBytes) * (m_dst.buffers == 1 ? 1 : m_dst.channels);
 			double frames = double(*word / srcFrame);
 
 			if (m_resample)
-				frames = std::ceil(frames * m_dst.asbd.mSampleRate / m_src.asbd.mSampleRate);
+			{
+				const double scaled = frames * m_dst.asbd.mSampleRate;
+				frames = std::ceil(std::isfinite(scaled) ? scaled / m_src.asbd.mSampleRate :
+					frames * (m_dst.asbd.mSampleRate / m_src.asbd.mSampleRate));
+			}
+			if (!std::isfinite(frames) || frames > double(std::numeric_limits<UInt32>::max() / dstFrame))
+				return kAudioConverterErr_InvalidOutputSize;
 			*word = UInt32(frames) * dstFrame;
 			break;
 		}
 		case kAudioConverterPropertyCalculateInputBufferSize:
 		{
-			const UInt32 srcFrame = m_src.frameBytes * (m_src.buffers == 1 ? 1 : m_src.channels);
-			const UInt32 dstFrame = m_dst.frameBytes * (m_dst.buffers == 1 ? 1 : m_dst.channels);
+			const uint64_t srcFrame = uint64_t(m_src.frameBytes) * (m_src.buffers == 1 ? 1 : m_src.channels);
+			const uint64_t dstFrame = uint64_t(m_dst.frameBytes) * (m_dst.buffers == 1 ? 1 : m_dst.channels);
 			double frames = double(*word / dstFrame);
 
 			if (m_resample)
-				frames = std::ceil(frames * m_src.asbd.mSampleRate / m_dst.asbd.mSampleRate);
+			{
+				const double scaled = frames * m_src.asbd.mSampleRate;
+				frames = std::ceil(std::isfinite(scaled) ? scaled / m_dst.asbd.mSampleRate :
+					frames * (m_src.asbd.mSampleRate / m_dst.asbd.mSampleRate));
+			}
+			if (!std::isfinite(frames) || frames > double(std::numeric_limits<UInt32>::max() / srcFrame))
+				return kAudioConverterErr_InvalidInputSize;
 			*word = UInt32(frames) * srcFrame;
 			break;
 		}
@@ -939,8 +1069,20 @@ OSStatus PCMConverter::setProperty(AudioConverterPropertyID id, UInt32 size, con
 			m_resampler.reset();
 			break;
 		case kAudioConverterSampleRateConverterComplexity:
-			m_complexity = *static_cast<const UInt32*>(in);
+		{
+			const UInt32 complexity = *static_cast<const UInt32*>(in);
+			// Only advertise algorithms actually implemented by PCMResampler.
+			if (complexity != kAudioConverterSampleRateConverterComplexity_Linear &&
+				complexity != kAudioConverterSampleRateConverterComplexity_Normal)
+				return kAudioConverterErr_PropertyNotSupported;
+			if (complexity != m_complexity)
+			{
+				m_complexity = complexity;
+				m_resampler.reset();
+				m_flushing = false;
+			}
 			break;
+		}
 		case kAudioConverterPrimeMethod:
 			m_primeMethod = *static_cast<const UInt32*>(in);
 			break;

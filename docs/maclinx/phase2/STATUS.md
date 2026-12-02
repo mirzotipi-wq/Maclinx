@@ -28,8 +28,26 @@ including unfinished assignments. Phase 1 remains preserved in its own reports.
 | Double vector arithmetic | Six typed public operations replace stubs; 148 checks pass with GCC, Clang and sanitizers, including reverse strides and exact in-place vectors. | Numerical production-source evidence, not executed guest ABI qualification. |
 | CMTime precision reporting | Six original regressions fail before repair; 24,778 timing assertions pass afterward. Seconds lost during scaled multiplication now set the rounded flag. | Existing numeric result selection and truncation history are preserved. |
 
-The integrated local Clang suite passes **37/37 CTest entries** and the GCC
-suite passes **34/34 applicable entries**. Clang-only AU and real signing tests
+## Third integration checkpoint
+
+| Change | Observed evidence | Boundary |
+| --- | --- | --- |
+| Complex vector conversion | Typed double conversion and canonical in-place float/double layouts execute against original vectors; double conversion has 29,592 checks and float conversion adds 17,420 comparisons. | Arbitrary partial overlap and reversed/shifted backing planes are not claimed. |
+| Double reductions and clipping | Typed sum-of-squares and clipping operations pass 52 GCC/Clang checks. All ten newly implemented double APIs strictly compile through public C and C++ headers for x86-64 and i386. | ABI object compilation is not guest execution. |
+| Listener allocation failures | Actual listener registry allocation regression reproduces a baseline deadlock and passes after moving final-owner destruction outside the registry lock. | Public HAL notification reachability remains unqualified. |
+| Empty time-range union | Eight original regressions fail before repair; 24,816 timing checks pass afterward. | Two-empty-range anchor behavior is left unchanged. |
+| Extreme finite tempo conversion | Production MusicSequenceTime.cpp uses exponent-separated scaling and preserves subnormal BPM. Actual-source host regressions and 200,000 independent finite comparisons pass. | Synthetic sequence/event setup; no playback or guest execution. |
+| Signed fixed-point PCM | Production converter passes 120 signed layout combinations with correct binary-point scaling, headroom, saturation, endian handling and integer conversion; baseline fails 677 assertions. | Host class execution; unsigned fixed point and sign-consuming fractions remain unsupported. |
+| Linear sample-rate conversion | Selected Linear complexity now interpolates adjacent samples. Original impulse, partition, reset, rate and short-stream contracts pass with GCC and Clang sanitizers. | Host production-source execution; endpoint conventions are not claimed to match undocumented Apple behavior. |
+| PCM numerical bounds | Nonfinite/negative rates and unrepresentable ratios/counts fail explicitly. Request sizing and buffer-size properties avoid out-of-range conversions; original sanitizer counterexample and independent normal-rate oracle are covered. | Representation bounds, not measured Apple sample-rate limits; zero-rate passthrough preserved. |
+| Graphics helper extent validation | Original large-coordinate counterexample now rejects a collapsed interior rectangle without changing output. GCC/Clang and sanitizer runs pass 263,736 helper checks. | Host geometry helper, not displayed GUI execution. |
+| Sample-buffer contracts | Earliest presentation time, subdivision error and callback-child attachments repaired; strict public-SDK production/test objects compile. A dedicated guest probe and exact result classifier were added. | CoreFoundation-backed sample-buffer assertions have not executed. |
+| WAVE file alignment probe | Original eight-case public API fixture checks RIFF padding and PCM byte/packet/frame accounting; strict x86-64 Mach-O object compiles. | Predicted odd-byte padding failure remains unconfirmed; no file-writer repair is claimed. |
+| AudioQueue reset probe | Original public API fixture checks callback re-enqueue rejection during reset with bounded callback completion; strict SDK object and exact classifier checks pass. | Runtime reset behavior and deferred disposal remain unqualified; no lifecycle fix is claimed. |
+
+The integrated local Clang suite passes **43/43 CTest entries** and the GCC
+suite passes **40/40 applicable entries**, including the new tempo and PCM
+production-source targets. Clang-only AU and real signing tests
 are required explicitly in hosted CI. Local LeakSanitizer reports that its
 tracing prerequisite is unavailable; local runs use `detect_leaks=0` while
 retaining address and undefined-behavior instrumentation. CI retains normal
@@ -47,15 +65,30 @@ Objective-C core and CoreFoundation probes. Direct `darling exec` avoids a
 guest login-shell dependency. Complete logs and failed/blocked results are
 retained; no older release library is accepted as a runtime substitute.
 
-The coherent current guest milestone remains **pending execution** at this
-checkpoint. No Logic Pro, displayed Studio GUI, captured guest audio, physical
-device or performance support is established by these results.
+The first [hosted core run](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46802070578)
+at `ffda8dbcf87b1d907f9c01e98c198bc07a492b7b` passed configuration, the complete
+selected core build, normal installation and source/install identity checks.
+All four original probes compiled, linked and passed real ad-hoc signature
+verification. **All four guest runs failed before API assertions**, with
+`Timed out waiting for shellspawn in container`. The guest milestone remains
+blocked at runtime startup. [runtime_attempts.json](runtime_attempts.json)
+records the exact revision and retained artifact identity.
 
-The first hosted core run configured successfully and entered the current-source
-build. Hosted GCC contracts passed at `6521d4bd5a0ecd96ce963078494700b84298a5c1`.
-The hosted Clang lane exposed an unversioned linker-discovery assumption;
-the next checkpoint accepts the same versioned linker names as the fixture
-builder. CI outcomes remain tied to their actual revision.
+The original evidence collector missed the separate `var/log` tree and collected
+logs only after shutdown. Commit `8da06d206f96afc0532c4c6547ff9aaa3af19ac3`
+captures both log trees before shutdown and enables the existing supported
+server debug logging. Its diagnostic runtime attempt is in progress; no exact
+underlying startup cause is asserted yet.
+
+Both hosted GCC and Clang sanitizer lanes are
+[green at that published revision](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46806335064),
+including the required actual signer/checker and native AU/HAL regressions.
+The versioned-linker discovery failures from the earlier attempts are repaired;
+required tests still fail rather than silently skipping. CI outcomes remain
+tied to their actual revision.
+
+No Logic Pro, displayed Studio GUI, captured guest audio, physical device or
+performance support is established by these results.
 
 ## Provenance
 

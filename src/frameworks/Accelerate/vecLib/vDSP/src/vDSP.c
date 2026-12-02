@@ -284,12 +284,6 @@ void* vDSP_ctoz(void)
 }
 */
 
-void* vDSP_ctozD(void)
-{
-    if (verbose) puts("STUB: vDSP_ctozD called");
-    return NULL;
-}
-
 /*
 void* vDSP_deq22(void)
 {
@@ -1063,12 +1057,6 @@ void* vDSP_svesq(void)
 }
 */
 
-void* vDSP_svesqD(void)
-{
-    if (verbose) puts("STUB: vDSP_svesqD called");
-    return NULL;
-}
-
 /*
 void* vDSP_svs(void)
 {
@@ -1200,12 +1188,6 @@ void* vDSP_vclip(void)
     return NULL;
 }
 */
-
-void* vDSP_vclipD(void)
-{
-    if (verbose) puts("STUB: vDSP_vclipD called");
-    return NULL;
-}
 
 void* vDSP_vclipc(void)
 {
@@ -2576,12 +2558,6 @@ void* vDSP_ztoc(void)
     return NULL;
 }
 */
-
-void* vDSP_ztocD(void)
-{
-    if (verbose) puts("STUB: vDSP_ztocD called");
-    return NULL;
-}
 
 void* vDSP_ztrans(void)
 {

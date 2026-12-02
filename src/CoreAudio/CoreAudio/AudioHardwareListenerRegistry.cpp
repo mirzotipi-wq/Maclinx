@@ -34,8 +34,11 @@ void AudioHardwareListenerRegistry::remove(uint32_t selector, void* proc, void* 
 void AudioHardwareListenerRegistry::add(uint32_t selector, uint32_t scope, uint32_t element, void* proc, void* context,
 	std::shared_ptr<void> owner)
 {
+	// Keep the pending owner alive until after the mutex is released, including
+	// when map or list allocation throws and its destructor reenters the registry.
+	Entry pending{proc, context, scope, element, std::move(owner)};
 	std::lock_guard<std::mutex> lock(m_mutex);
-	m_listeners[selector].push_back({proc, context, scope, element, std::move(owner)});
+	m_listeners[selector].push_back(std::move(pending));
 }
 
 void AudioHardwareListenerRegistry::remove(uint32_t selector, uint32_t scope, uint32_t element, void* proc, void* context)

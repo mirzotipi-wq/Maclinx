@@ -227,6 +227,43 @@ static void special_values(void)
     equal_time(CMTimeAdd(a,CMTimeMakeWithEpoch(4,3,8)),kCMTimeInvalid,"epoch.incompatible_sum");
     check(CMTimeCompare(CMTimeMakeWithEpoch(INT64_MIN,1,8),a)>0,"epoch.precedes_value");
 }
+static void empty_range_unions(void)
+{
+    // A zero-duration interval adds no times to the smallest containing range.
+    // https://developer.apple.com/documentation/coremedia/cmtimerangegetunion(_:otherrange:)
+    const int64_t epochs[]={0,7};
+    const int64_t anchors[]={0,2,3,5,10};
+    for (size_t e=0;e<sizeof(epochs)/sizeof(*epochs);++e) {
+        CMTimeRange range=CMTimeRangeMake(CMTimeMakeWithEpoch(2,1,epochs[e]),CMTimeMake(3,1));
+        for (size_t a=0;a<sizeof(anchors)/sizeof(*anchors);++a) {
+            CMTimeRange empty=CMTimeRangeMake(CMTimeMakeWithEpoch(anchors[a],1,epochs[e]),CMTimeMake(0,600));
+            check(CMTimeRangeEqual(CMTimeRangeGetUnion(range,empty),range),"range.union_empty_right");
+            check(CMTimeRangeEqual(CMTimeRangeGetUnion(empty,range),range),"range.union_empty_left");
+        }
+    }
+    CMTimeRange empty=CMTimeRangeMake(CMTimeMake(10,1),kCMTimeZero);
+    CMTimeRange bad[]={
+        kCMTimeRangeInvalid,
+        CMTimeRangeMake(CMTimeMake(2,1),CMTimeMake(-1,1)),
+        CMTimeRangeMake(CMTimeMake(2,1),CMTimeMakeWithEpoch(0,1,4)),
+        CMTimeRangeMake((CMTime){2,0,kCMTimeFlags_Valid,0},CMTimeMake(3,1)),
+        CMTimeRangeMake(CMTimeMake(2,1),(CMTime){0,0,kCMTimeFlags_Valid,0}),
+        CMTimeRangeMake(CMTimeMakeWithEpoch(2,1,8),CMTimeMake(3,1)),
+        CMTimeRangeMake(CMTimeMakeWithEpoch(2,1,8),kCMTimeZero),
+        CMTimeRangeMake(kCMTimeNegativeInfinity,kCMTimePositiveInfinity),
+    };
+    for (size_t i=0;i<sizeof(bad)/sizeof(*bad);++i) {
+        check(CMTIME_IS_INVALID(CMTimeRangeGetUnion(empty,bad[i]).start),"range.union_empty_left_keeps_guards");
+        check(CMTIME_IS_INVALID(CMTimeRangeGetUnion(bad[i],empty).start),"range.union_empty_right_keeps_guards");
+    }
+    CMTimeRange range=CMTimeRangeMake(CMTimeMake(2,1),CMTimeMake(3,1));
+    CMTimeRange special=CMTimeRangeMake(CMTimeMake(10,1),kCMTimePositiveInfinity);
+    check(CMTIME_IS_POSITIVE_INFINITY(CMTimeRangeGetUnion(range,special).duration),
+          "range.union_infinite_duration_not_empty");
+    special.duration=kCMTimeIndefinite;
+    check(CMTIME_IS_INDEFINITE(CMTimeRangeGetUnion(special,range).duration),
+          "range.union_indefinite_duration_not_empty");
+}
 static void ranges_and_mappings(void)
 {
     CMTimeRange range=CMTimeRangeMake(CMTimeMake(2,1),CMTimeMake(3,1));
@@ -268,7 +305,7 @@ static void ranges_and_mappings(void)
 }
 int main(void)
 {
-    focused(); seconds_rounding(); special_values(); ranges_and_mappings(); numeric_oracle();
+    focused(); seconds_rounding(); special_values(); ranges_and_mappings(); empty_range_unions(); numeric_oracle();
     printf("%s coremedia-time assertions=%u failures=%u\n",failures ? "FAIL" : "PASS",checks,failures);
     return failures ? 1 : 0;
 }

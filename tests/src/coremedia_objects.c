@@ -359,6 +359,43 @@ static OSStatus collectSample(CMSampleBufferRef sample, CMItemCount index, void 
 	return noErr;
 }
 
+// Public contracts: earliest presentation timestamp and subdivision/callback errors.
+// https://developer.apple.com/documentation/coremedia/cmsamplebuffergetpresentationtimestamp(_:)
+// https://developer.apple.com/documentation/coremedia/cmsamplebuffercallforeachsample(_:callback:refcon:)
+static OSStatus stopAfterSecondSample(CMSampleBufferRef sample, CMItemCount index, void *refcon)
+{
+	int *calls = refcon;
+	CHECK(CMSampleBufferGetNumSamples(sample) == 1);
+	CHECK(index == *calls);
+	++*calls;
+	return index == 1 ? -19001 : noErr;
+}
+
+static void test_sample_buffer_order_and_subdivision(void)
+{
+	CMSampleTimingInfo times[3] = { timing(3), timing(1), timing(2) };
+	size_t size = 1;
+	CMSampleBufferRef sb = NULL;
+	CHECK(CMSampleBufferCreateReady(NULL, NULL, NULL, 3, 3, times, 1, &size, &sb) == noErr);
+	CHECK(CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(sb), times[1].presentationTimeStamp) == 0);
+	int calls = 0;
+	CHECK(CMSampleBufferCallForEachSample(sb, stopAfterSecondSample, &calls) == -19001);
+	CHECK(calls == 2);
+	CFRelease(sb);
+
+	// Comparing timestamp values alone is insufficient when timescales differ.
+	times[0].presentationTimeStamp = CMTimeMake(1, 2);
+	times[1].presentationTimeStamp = CMTimeMake(2, 3);
+	times[2].presentationTimeStamp = CMTimeMake(3, 8);
+	CHECK(CMSampleBufferCreateReady(NULL, NULL, NULL, 3, 3, times, 0, NULL, &sb) == noErr);
+	CHECK(CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(sb), times[2].presentationTimeStamp) == 0);
+	calls = 0;
+	CHECK(CMSampleBufferCallForEachSample(sb, stopAfterSecondSample, &calls) == kCMSampleBufferError_CannotSubdivide);
+	CHECK(calls == 0);
+	CFRelease(sb);
+	CHECK(CMTIME_IS_INVALID(CMSampleBufferGetPresentationTimeStamp(NULL)));
+}
+
 static void test_sample_buffer_for_each_sample(void)
 {
 	CMBlockBufferRef block = NULL;
@@ -374,6 +411,68 @@ static void test_sample_buffer_for_each_sample(void)
 	CHECK(seen[0].value == 10 && seen[1].value == 11 && seen[2].value == 12 && seen[2].timescale == 30);
 	CHECK(CMSampleBufferCallForEachSample(NULL, collectSample, seen) == kCMSampleBufferError_RequiredParameterMissing);
 	CFRelease(sb);
+}
+
+// Individual callback buffers include their sample's attachments and may be retained.
+// https://developer.apple.com/documentation/coremedia/cmsamplebuffercallforeachsample(_:callback:refcon:)
+static void checkSampleAttachments(CMSampleBufferRef sample, CMItemCount index)
+{
+	CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sample, false);
+	CHECK(attachments != NULL);
+	if (attachments == NULL)
+		return;
+	CHECK(CFArrayGetCount(attachments) == 1);
+	if (CFArrayGetCount(attachments) != 1)
+		return;
+	CFDictionaryRef dict = CFArrayGetValueAtIndex(attachments, 0);
+	CHECK(CFDictionaryGetValue(dict, kCMSampleAttachmentKey_NotSync)
+		== (index == 1 ? kCFBooleanTrue : kCFBooleanFalse));
+	CHECK(CFDictionaryGetValue(dict, kCMSampleAttachmentKey_DisplayImmediately)
+		== (index == 2 ? kCFBooleanTrue : NULL));
+}
+
+static OSStatus retainSampleWithAttachments(CMSampleBufferRef sample, CMItemCount index, void *refcon)
+{
+	CMSampleBufferRef *retained = refcon;
+	CHECK(index >= 0 && index < 3);
+	if (index < 0 || index >= 3)
+		return -19002;
+	CHECK(CMSampleBufferGetNumSamples(sample) == 1);
+	checkSampleAttachments(sample, index);
+	retained[index] = (CMSampleBufferRef)CFRetain(sample);
+	return noErr;
+}
+
+static void test_sample_buffer_for_each_sample_attachments(void)
+{
+	CMSampleBufferRef parent = NULL, retained[3] = { NULL, NULL, NULL };
+	CMSampleTimingInfo one = timing(20);
+	size_t size = 1;
+	CHECK(CMSampleBufferCreateReady(NULL, NULL, NULL, 3, 1, &one, 1, &size, &parent) == noErr);
+	if (parent == NULL)
+		return;
+	CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(parent, true);
+	CHECK(attachments != NULL && CFArrayGetCount(attachments) == 3);
+	if (attachments == NULL || CFArrayGetCount(attachments) != 3) {
+		CFRelease(parent);
+		return;
+	}
+	for (CFIndex i = 0; i < 3; i++) {
+		CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, i);
+		CFDictionarySetValue(dict, kCMSampleAttachmentKey_NotSync,
+			i == 1 ? kCFBooleanTrue : kCFBooleanFalse);
+		if (i == 2)
+			CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
+	}
+	CHECK(CMSampleBufferCallForEachSample(parent, retainSampleWithAttachments, retained) == noErr);
+	CFRelease(parent);
+	for (CMItemCount i = 0; i < 3; i++) {
+		CHECK(retained[i] != NULL);
+		if (retained[i] != NULL) {
+			checkSampleAttachments(retained[i], i);
+			CFRelease(retained[i]);
+		}
+	}
 }
 
 static void test_image_buffer(void)
@@ -422,6 +521,8 @@ int main(void)
 	test_block_buffer();
 	test_sample_buffer();
 	test_sample_buffer_for_each_sample();
+	test_sample_buffer_for_each_sample_attachments();
+	test_sample_buffer_order_and_subdivision();
 	test_image_buffer();
 	if (failures == 0)
 		printf("PASS\n");

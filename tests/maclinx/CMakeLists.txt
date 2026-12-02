@@ -105,6 +105,15 @@ maclinx_test(vdsp_double_arithmetic "${VDSP}/tests/vDSPDoubleArithmeticTest.c"
 target_include_directories(vdsp_double_arithmetic PRIVATE "${VDSP}/include")
 target_link_libraries(vdsp_double_arithmetic PRIVATE m)
 maclinx_instrument(vdsp_double_arithmetic)
+maclinx_test(vdsp_double_conversion "${VDSP}/tests/vDSPDoubleConversionTest.c"
+    "${VDSP}/src/convert.c" "${VDSP}/src/vDSP.c")
+target_include_directories(vdsp_double_conversion PRIVATE "${VDSP}/include")
+maclinx_instrument(vdsp_double_conversion)
+maclinx_test(vdsp_double_scalar "${VDSP}/tests/vDSPDoubleScalarTest.c"
+    "${VDSP}/src/arith.c" "${VDSP}/src/vDSP.c")
+target_include_directories(vdsp_double_scalar PRIVATE "${VDSP}/include")
+target_link_libraries(vdsp_double_scalar PRIVATE m)
+maclinx_instrument(vdsp_double_scalar)
 maclinx_test(vdsp_spectral "${VDSP}/tests/vDSPSpectralTest.c" "${VDSP}/src/fft.c"
     "${VDSP}/src/fft_double.c" "${VDSP}/src/windows.c")
 target_include_directories(vdsp_spectral PRIVATE "${VDSP}/include")
@@ -151,6 +160,9 @@ maclinx_instrument(original_au_dsp)
 # Platform adapters are confined to the contract target.
 include("${CMAKE_CURRENT_SOURCE_DIR}/audiounit/host_contracts.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/audioconverter/selection_contracts.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/music_time/contracts.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/pcm_fixedpoint/contracts.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/pcm_resampling/contracts.cmake")
 
 maclinx_test(studio_mix integration/StudioMix.c integration/studio_mix_tests.cpp
     audiounit/OriginalDSP.cpp)

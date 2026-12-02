@@ -35,7 +35,27 @@ static void geometry(void)
           "geometry.last_clip");
     check(MXStudioVisibleIndices(32,0,0.1,0.1*0.9,0.19,0.1/3,&range) && range.first==2 && range.limit==3,
           "geometry.fractional_boundary");
+    // At 2^53 the spacing is 2: ties can leave an interior extent zero
+    // even when the first and last extents round to positive widths.
+    const double largeOrigin = 0x1.0000000000001p53;
     range.first=42; range.limit=43;
+    check(!MXStudioVisibleIndices(3,largeOrigin,2,1,largeOrigin+2,2,&range),
+          "geometry.interior_extent_collapses");
+    check(range.first==42 && range.limit==43,"geometry.interior_failure_unchanged");
+    check(!MXStudioVisibleIndices(3,-largeOrigin-4,2,1,-largeOrigin-2,2,&range),
+          "geometry.negative_interior_extent_collapses");
+    check(range.first==42 && range.limit==43,"geometry.negative_interior_failure_unchanged");
+    check(!MXStudioVisibleIndices(3,largeOrigin,2,1,0,0,&range),
+          "geometry.empty_visibility_still_validates_items");
+    check(range.first==42 && range.limit==43,"geometry.empty_visibility_failure_unchanged");
+    check(MXStudioVisibleIndices(3,largeOrigin,4,1,largeOrigin,10,&range) &&
+          range.first==0 && range.limit==3,"geometry.representable_tie_extents");
+    check(MXStudioVisibleIndices(65536,largeOrigin,4,1,largeOrigin,262144,&range) &&
+          range.first==0 && range.limit==65536,"geometry.bounded_slow_path");
+    check(MXStudioVisibleIndices(65536,0,5,4,0,327680,&range) &&
+          range.first==0 && range.limit==65536,"geometry.maximum_count");
+    range.first=42; range.limit=43;
+    check(!MXStudioVisibleIndices(65537,0,1,1,0,10,&range),"geometry.count_limit");
     check(!MXStudioVisibleIndices(SIZE_MAX,0,1,1,0,10,&range),"geometry.count_overflow");
     check(!MXStudioVisibleIndices(2,0,1,2,0,10,&range),"geometry.overlapping_pitch_rejected");
     check(!MXStudioVisibleIndices(2,0,0,0,0,10,&range),"geometry.zero_stride");

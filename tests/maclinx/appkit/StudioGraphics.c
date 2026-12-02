@@ -16,6 +16,21 @@ int MXStudioVisibleIndices(size_t count, double origin, double pitch, double ext
     if (!isfinite(finish) || !isfinite(visibleFinish) ||
         (count && (origin+extent<=origin || finish<=lastStart)) ||
         (visibleExtent>0 && visibleFinish<=visibleOrigin)) return 0;
+    if (count > 2) {
+        // Starts are monotone, so this bounds the spacing at every start.
+        // An extent at least that spacing always advances its endpoint.
+        double magnitude = fmax(fabs(origin), fabs(lastStart));
+        double spacing = nextafter(magnitude, INFINITY) - magnitude;
+        if (extent < spacing) {
+            // Smaller extents can round differently at interior starts (ties
+            // alternate with significand parity). Check those actual sums;
+            // the count limit above bounds this uncommon path to 65534 items.
+            for (size_t i = 1; i < count - 1; ++i) {
+                double start = origin + i * pitch;
+                if (start + extent <= start) return 0;
+            }
+        }
+    }
     MXStudioIndexRange range = {0, 0};
     if (count && visibleExtent > 0 && visibleFinish > origin && visibleOrigin < finish) {
         // Compare the actual endpoints: dividing by pitch can round a boundary

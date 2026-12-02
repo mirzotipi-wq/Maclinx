@@ -118,6 +118,32 @@ void vDSP_svesq(const float* __A, vDSP_Stride __IA, float* __C, vDSP_Length __N)
 	*__C = sum;
 }
 
+// Public contract: https://developer.apple.com/documentation/accelerate/vdsp_svesqd
+void vDSP_svesqD(const double* __A, vDSP_Stride __IA, double* __C, vDSP_Length __N)
+{
+	double sum = 0;
+	for (vDSP_Length n = 0; n < __N; n++)
+	{
+		const double value = __A[(long) n * __IA];
+		sum += value * value;
+	}
+	*__C = sum;
+}
+
+// Public contract: https://developer.apple.com/documentation/accelerate/vdsp_vclipd
+// The caller supplies low <= high; reversed limits have no defined result.
+void vDSP_vclipD(const double* __A, vDSP_Stride __IA, const double* __B, const double* __C, double* __D, vDSP_Stride __ID, vDSP_Length __N)
+{
+	if (__N == 0)
+		return;
+	const double low = *__B, high = *__C;
+	for (vDSP_Length n = 0; n < __N; n++)
+	{
+		const double value = __A[(long) n * __IA];
+		__D[(long) n * __ID] = value < low ? low : (value > high ? high : value);
+	}
+}
+
 void vDSP_vclip(const float* __A, vDSP_Stride __IA, const float* __B, const float* __C, float* __D, vDSP_Stride __ID, vDSP_Length __N)
 {
 	const float low = *__B, high = *__C;

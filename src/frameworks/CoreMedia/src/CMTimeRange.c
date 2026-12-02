@@ -68,6 +68,15 @@ CMTimeRange CMTimeRangeGetUnion(CMTimeRange range, CMTimeRange otherRange)
 	CMTime end1 = CMTimeRangeGetEnd(range), end2 = CMTimeRangeGetEnd(otherRange);
 	if (CMTIME_IS_INVALID(end1) || CMTIME_IS_INVALID(end2))
 		return kCMTimeRangeInvalid;
+	// An empty interval contributes no times to the union. Leave the case
+	// of two empty intervals on the existing path; its anchor is unspecified.
+	// https://developer.apple.com/documentation/coremedia/cmtimerangegetunion(_:otherrange:)
+	bool empty1 = CMTIME_IS_NUMERIC(range.duration) && range.duration.value == 0;
+	bool empty2 = CMTIME_IS_NUMERIC(otherRange.duration) && otherRange.duration.value == 0;
+	if (empty1 && !empty2)
+		return otherRange;
+	if (empty2 && !empty1)
+		return range;
 	CMTime end = CMTimeMaximum(end1, end2);
 	return CMTimeRangeMake(start, CMTimeSubtract(end, start));
 }

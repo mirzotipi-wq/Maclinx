@@ -757,7 +757,15 @@ CMItemCount CMSampleBufferGetNumSamples(CMSampleBufferRef sbuf) { return sbuf ? 
 
 CMTime CMSampleBufferGetPresentationTimeStamp(CMSampleBufferRef sbuf)
 {
-	return sbuf && sbuf->numTiming > 0 ? sbuf->timing[0].presentationTimeStamp : kCMTimeInvalid;
+	if (sbuf == NULL || sbuf->numTiming == 0)
+		return kCMTimeInvalid;
+	CMTime earliest = sbuf->timing[0].presentationTimeStamp;
+	for (CMItemCount i = 1; i < sbuf->numTiming; i++) {
+		CMTime candidate = sbuf->timing[i].presentationTimeStamp;
+		if (CMTimeCompare(candidate, earliest) < 0)
+			earliest = candidate;
+	}
+	return earliest;
 }
 
 CMTime CMSampleBufferGetDecodeTimeStamp(CMSampleBufferRef sbuf)
@@ -810,7 +818,7 @@ OSStatus CMSampleBufferCallForEachSample(CMSampleBufferRef sbuf,
 	if (sbuf == NULL || callback == NULL)
 		return kCMSampleBufferError_RequiredParameterMissing;
 	if (sbuf->numSamples > 1 && sbuf->numSizes == 0)
-		return kCMSampleBufferError_BufferHasNoSampleSizes;
+		return kCMSampleBufferError_CannotSubdivide;
 	if (sbuf->numSamples <= 1)
 		return sbuf->numSamples == 1 ? callback(sbuf, 0, refcon) : noErr;
 	size_t offset = 0;
@@ -840,6 +848,20 @@ OSStatus CMSampleBufferCallForEachSample(CMSampleBufferRef sbuf,
 				&size, &sample);
 		if (block != NULL)
 			CFRelease(block);
+		if (status == noErr && sbuf->attachments != NULL) {
+			// Each callback buffer carries its sample's attachments. The public contract
+			// does not specify dictionary identity or mutation sharing with the parent.
+			CFDictionaryRef original = CFArrayGetValueAtIndex(sbuf->attachments, i);
+			CFMutableDictionaryRef copied = CFDictionaryCreateMutableCopy(NULL, 0, original);
+			if (copied != NULL) {
+				sample->attachments = CFArrayCreateMutable(NULL, 1, &kCFTypeArrayCallBacks);
+				if (sample->attachments != NULL)
+					CFArrayAppendValue(sample->attachments, copied);
+				CFRelease(copied);
+			}
+			if (sample->attachments == NULL)
+				status = kCMSampleBufferError_AllocationFailed;
+		}
 		if (status == noErr)
 			status = callback(sample, i, refcon);
 		if (sample != NULL)

@@ -415,6 +415,54 @@ static void testComplex(void)
 	expectNear(ci[0], -2, 1e-5, "zvmul conj imag", 0);
 }
 
+// Original fixtures for the equal-byte-size in-place guarantee:
+// https://developer.apple.com/documentation/accelerate/vdsp-library
+// https://developer.apple.com/documentation/accelerate/vdsp_ctoz
+// https://developer.apple.com/documentation/accelerate/vdsp_ztoc
+// Covers forward IC=2, IZ=1 over the whole packed real-then-imaginary buffer.
+static void testComplexInPlace(void)
+{
+	union {
+		DSPComplex complex[67];
+		float scalars[134];
+	} buffer;
+	float expected[134];
+	// Odd, even, singleton and empty vectors, with guards on both sides.
+	for (vDSP_Length n = 0; n <= 64; ++n)
+	{
+		for (int j = 0; j < 134; ++j)
+			buffer.scalars[j] = expected[j] = 903.25f;
+		for (vDSP_Length j = 0; j < n; ++j)
+		{
+			const float real = (float)j * 3 + 0.25f;
+			const float imag = -(float)j * 7 - 0.75f;
+			buffer.complex[j + 1] = (DSPComplex){real, imag};
+			expected[2 + j] = real;
+			expected[2 + n + j] = imag;
+		}
+		DSPSplitComplex split = {buffer.scalars + 2, buffer.scalars + 2 + n};
+		vDSP_ctoz(buffer.complex + 1, 2, &split, 1, n);
+		expectFloats(buffer.scalars, expected, 134, "ctoz in place values/guards");
+
+		// Seed the inverse independently: two bad permutations must not cancel.
+		for (int j = 0; j < 134; ++j)
+			buffer.scalars[j] = expected[j] = 903.25f;
+		for (vDSP_Length j = 0; j < n; ++j)
+		{
+			const float real = (float)j * 3 + 0.25f;
+			const float imag = -(float)j * 7 - 0.75f;
+			buffer.scalars[2 + j] = real;
+			buffer.scalars[2 + n + j] = imag;
+			expected[2 + 2 * j] = real;
+			expected[3 + 2 * j] = imag;
+		}
+		vDSP_ztoc(&split, 1, buffer.complex + 1, 2, n);
+		expectFloats(buffer.scalars, expected, 134, "ztoc in place values/guards");
+	}
+	vDSP_ctoz(NULL, 2, NULL, 1, 0);
+	vDSP_ztoc(NULL, 1, NULL, 2, 0);
+}
+
 // Compares with a directly evaluated DFT, at a smaller length than the setup's as well.
 static void testFFT(vDSP_Length setupLog2, vDSP_Length log2n, vDSP_Stride stride)
 {
@@ -620,6 +668,7 @@ int main(void)
 	testConvolution();
 	testDeq22();
 	testComplex();
+	testComplexInPlace();
 
 	for (vDSP_Length log2n = 1; log2n <= 12; log2n++)
 		testFFT(log2n, log2n, 1);

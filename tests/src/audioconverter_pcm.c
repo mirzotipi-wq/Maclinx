@@ -836,6 +836,50 @@ static void test_sample_rate_conversion(void)
 	}
 }
 
+// Fraction flags define the binary point, independently of sample width:
+// https://developer.apple.com/documentation/coreaudiotypes/klinearpcmformatflagssamplefractionshift
+static void test_fixed_point(void)
+{
+	AudioStreamBasicDescription fixed = fmt(44100, 1, 32, 0, 1, 0, 1);
+	AudioStreamBasicDescription floating = fmt(44100, 1, 64, 1, 0, 0, 1);
+	const SInt32 input[] = { -2147483647 - 1, -33554432, -16777216, -8388608,
+		-1, 0, 1, 8388608, 16777216, 33554432, 2147483647 };
+	double output[11];
+	SInt32 back[11];
+	fixed.mFormatFlags |= 24 << kLinearPCMFormatFlagsSampleFractionShift;
+	CHECK_EQ(convert(fixed, floating, input, 11, output, 11), 11);
+	for (int i = 0; i < 11; ++i)
+		CHECK(output[i] == ldexp((double) input[i], -24));
+	CHECK_EQ(convert(floating, fixed, output, 11, back, 11), 11);
+	CHECK(memcmp(input, back, sizeof(input)) == 0);
+
+	// Integer PCM uses normalized full scale; fixed point has explicit scale.
+	{
+		const short pcm[] = { -32768, -16384, 0, 16384, 32767 };
+		SInt32 converted[5];
+		short restored[5];
+		CHECK_EQ(convert(s16(1), fixed, pcm, 5, converted, 5), 5);
+		for (int i = 0; i < 5; ++i)
+			CHECK_EQ(converted[i], (SInt32) pcm[i] * 512);
+		CHECK_EQ(convert(fixed, s16(1), converted, 5, restored, 5), 5);
+		CHECK(memcmp(pcm, restored, sizeof(pcm)) == 0);
+	}
+
+	// 8.16 stored high-aligned in a big-endian 32-bit container.
+	{
+		AudioStreamBasicDescription padded = fmt(44100, 1, 24, 0, 1, 1, 0);
+		const unsigned char bytes[] = { 0x02, 0x00, 0x00, 0x00, 0xfe, 0x00, 0x00, 0x00 };
+		unsigned char restored[8];
+		double values[2];
+		padded.mFormatFlags |= kAudioFormatFlagIsAlignedHigh | (16 << kLinearPCMFormatFlagsSampleFractionShift);
+		padded.mBytesPerFrame = padded.mBytesPerPacket = 4;
+		CHECK_EQ(convert(padded, floating, bytes, 2, values, 2), 2);
+		CHECK(values[0] == 2 && values[1] == -2);
+		CHECK_EQ(convert(floating, padded, values, 2, restored, 2), 2);
+		CHECK(memcmp(bytes, restored, sizeof(bytes)) == 0);
+	}
+}
+
 static void test_reset(void)
 {
 	static float input[200], output[400];
@@ -890,6 +934,7 @@ int main(void)
 	test_convert_buffer();
 	test_sample_rate_conversion();
 	test_reset();
+	test_fixed_point();
 
 	if (g_failures)
 	{

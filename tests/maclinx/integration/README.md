@@ -47,6 +47,7 @@ cmake --build /tmp/maclinx-contracts --parallel 4
 ctest --test-dir /tmp/maclinx-contracts --output-on-failure -R 'studio_(mix|audio_buffers)'
 ```
 
-The complete campaign gate includes 32 CTest entries. Source compilation,
+The complete campaign gate is the current `tests/maclinx` CTest suite; its
+revision-specific results are recorded in the Phase 2 status. Source compilation,
 library linking, native helper behavior, guest assertions and captured audio
 remain distinct in every report. No proprietary application input is required.

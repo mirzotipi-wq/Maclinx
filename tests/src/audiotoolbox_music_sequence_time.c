@@ -9,6 +9,7 @@
 // the type does not change the conversions (the tempo is beats per minute for every type, 120 before the
 // first tempo event), a sequence that is not of type beats takes one tempo event, and the codes for refusals.
 #include <AudioToolbox/AudioToolbox.h>
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 
@@ -35,8 +36,58 @@ static double beats(MusicSequence seq, double secs)
 	return b;
 }
 
+static void test_tempo_scaling(void)
+{
+	// Original unit-derived vectors: one minute at a tempo of b beats/minute
+	// is b beats, including representable positive subnormal values.
+	// https://developer.apple.com/documentation/audiotoolbox/extendedtempoevent
+	const double tempos[] = { 0x1p-1074, 0x1p-1070, DBL_MIN, 60, 120, DBL_MAX };
+	for (unsigned i = 0; i < sizeof(tempos) / sizeof(tempos[0]); ++i)
+	{
+		MusicSequence seq = NULL;
+		MusicTrack track = NULL;
+		const double bpm = tempos[i];
+		CHECK(NewMusicSequence(&seq) == noErr);
+		CHECK(MusicSequenceGetTempoTrack(seq, &track) == noErr);
+		CHECK(MusicTrackNewExtendedTempoEvent(track, 0, bpm) == noErr);
+		CHECK(seconds(seq, 0) == 0);
+		CHECK(beats(seq, 0) == 0);
+		CHECK(near(seconds(seq, bpm), 60));
+		// Exact equality prevents a tolerance from accepting zero for a subnormal.
+		CHECK(beats(seq, 60) == bpm);
+		CHECK(beats(seq, seconds(seq, bpm)) == bpm);
+		CHECK(near(seconds(seq, beats(seq, 60)), 60));
+		if (bpm == 120)
+		{
+			CHECK(seconds(seq, DBL_MAX) == DBL_MAX / 2);
+			CHECK(isinf(beats(seq, DBL_MAX)));
+		}
+		if (bpm == 0x1p-1074)
+			CHECK(isinf(seconds(seq, 1)));
+		if (bpm == DBL_MAX)
+			CHECK(isinf(beats(seq, 120)));
+		CHECK(DisposeMusicSequence(seq) == noErr);
+	}
+
+	MusicSequence seq = NULL;
+	MusicTrack track = NULL;
+	const double tiny = 0x1p-1070;
+	CHECK(NewMusicSequence(&seq) == noErr);
+	CHECK(MusicSequenceGetTempoTrack(seq, &track) == noErr);
+	CHECK(MusicTrackNewExtendedTempoEvent(track, 0, tiny) == noErr);
+	CHECK(MusicTrackNewExtendedTempoEvent(track, tiny, tiny) == noErr);
+	CHECK(near(seconds(seq, 2 * tiny), 120));
+	CHECK(beats(seq, 120) == 2 * tiny);
+	// Preserve the existing duplicate-event ordering even after a tiny segment.
+	CHECK(MusicTrackNewExtendedTempoEvent(track, tiny, 120) == noErr);
+	CHECK(near(seconds(seq, 2), 61));
+	CHECK(near(beats(seq, 61), 2));
+	CHECK(DisposeMusicSequence(seq) == noErr);
+}
+
 int main(void)
 {
+	test_tempo_scaling();
 	MusicSequence seq = NULL;
 	MusicTrack tempo = NULL;
 	CHECK(NewMusicSequence(&seq) == noErr);

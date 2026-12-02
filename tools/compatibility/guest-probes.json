@@ -519,6 +519,68 @@
         },
         "checks_field": "checks"
       }
+    },
+    "audiofile-wave-alignment": {
+      "sources": [
+        "tests/maclinx/audiofile/wave_alignment.c"
+      ],
+      "frameworks": [
+        "AudioToolbox",
+        "CoreFoundation"
+      ],
+      "success_marker": "\"probe\":\"wave_alignment\",\"status\":\"PASS\"",
+      "result_contract": {
+        "format": "json",
+        "fields": {
+          "schema_version": 1,
+          "probe": "wave_alignment",
+          "status": "PASS",
+          "failures": 0,
+          "cases": 8
+        },
+        "checks_field": "checks"
+      }
+    },
+    "audioqueue-reset": {
+      "sources": [
+        "tests/maclinx/audioqueue/reset_contracts.c"
+      ],
+      "frameworks": [
+        "AudioToolbox",
+        "CoreFoundation"
+      ],
+      "success_marker": "\"probe\":\"audioqueue_reset\",\"status\":\"PASS\"",
+      "result_contract": {
+        "format": "json",
+        "fields": {
+          "schema_version": 1,
+          "probe": "audioqueue_reset",
+          "status": "PASS",
+          "failures": 0,
+          "blocked": false
+        },
+        "checks_field": "checks"
+      }
+    },
+    "coremedia-samplebuffer": {
+      "sources": [
+        "tests/maclinx/coremedia/samplebuffer_contracts.c"
+      ],
+      "frameworks": [
+        "CoreMedia",
+        "CoreFoundation"
+      ],
+      "success_marker": "\"probe\":\"samplebuffer_contracts\",\"status\":\"PASS\"",
+      "result_contract": {
+        "format": "json",
+        "fields": {
+          "schema_version": 1,
+          "probe": "samplebuffer_contracts",
+          "status": "PASS",
+          "failures": 0
+        },
+        "checks_field": "checks"
+      }
     }
   }
 }
