@@ -26,19 +26,11 @@
 #include <IOSurface/IOSurfaceRef.h>
 #include <pthread.h>
 #include <stdint.h>
+#include "CVPixelBufferLayout.h"
 
 // The object behind every CVBuffer (and so CVImageBuffer, CVPixelBuffer and CVOpenGLTexture):
 // the buffer-wide state comes first so that other buffer classes can start with it and share
 // the attachment functions.
-#define kMaxPlanes 3
-
-struct __CVPlane {
-	size_t width;
-	size_t height;
-	size_t bytesPerRow;
-	size_t offset; // from the start of the memory (or of the IOSurface) to the plane's first row
-};
-
 struct __CVBuffer {
 	CFRuntimeBase runtimeBase;
 	size_t width;
@@ -50,6 +42,9 @@ struct __CVBuffer {
 	uint8_t* memory; // the pixels of a buffer that is not backed by an IOSurface
 	Boolean ownsMemory;
 	CVPixelBufferReleaseBytesCallback releaseCallback;
+	CVPixelBufferReleasePlanarBytesCallback releasePlanarCallback;
+	Boolean externalPlanes;
+	void* planeAddresses[kMaxPlanes]; // copied; caller's address-array storage is not retained
 	void* releaseRefCon;
 	IOSurfaceRef surface; // the buffer's pixels live in this surface when there is one; retained
 	pthread_mutex_t lockMutex;

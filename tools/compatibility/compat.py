@@ -47,6 +47,7 @@ def main(argv=None):
     wav.add_argument("--max-step", type=float, help="caller-selected continuity threshold")
     callbacks = commands.add_parser("callbacks", help="analyze timestamp/frame data from JSON")
     callbacks.add_argument("file", type=Path)
+    commands.add_parser("graphics", help="observe host display/GPU prerequisites without rendering")
     args = parser.parse_args(argv)
     try:
         if args.command == "inventory":
@@ -77,6 +78,9 @@ def main(argv=None):
             from diagnostics.audio import analyze_wav
             result = analyze_wav(args.file, expected_tone_hz=args.tone,
                                  reference_path=args.reference, max_step=args.max_step)
+        elif args.command == "graphics":
+            from diagnostics.graphics import collect_graphics_environment
+            result = collect_graphics_environment()
         else:
             from diagnostics.audio import analyze_callbacks
             payload = _json_file(args.file)

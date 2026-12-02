@@ -2,25 +2,36 @@
 
 Maclinx Studio is an original, compact AppKit application for exercising general
 desktop APIs. It presents eight synthetic tracks in a resizable signal workspace:
-a track table, a time ruler with custom waveforms, a scrolling mixer, gain sliders,
-keyboard-adjustable pan knobs, menus, an information panel, and project files.
+a track table, a large scrollable grid of repeated waveform previews, a waveform
+scope, meters and spectrum, a scrolling mixer, gain sliders, keyboard-adjustable
+pan knobs, menus, an information panel, and project files.
 The slate, teal, amber and blue presentation was created for this test; it does
 not reproduce a proprietary application's interface, assets or document format.
 
 `StudioApp.m` supplies the AppKit views and controller. `StudioProject.m` supplies
 the Foundation model and serialization described in [PROJECT.md](PROJECT.md).
 `StudioWaveform.c` supplies the original signal and envelope functions described
-in [WAVEFORM.md](WAVEFORM.md). Their host C tests validate numerical helpers; they
-are not evidence that AppKit or the guest application runs.
+in [WAVEFORM.md](WAVEFORM.md). `StudioGraphics.c` and `StudioGraphicsView.m` add
+shared geometry and analysis plus the AppKit/QuartzCore view described in
+[GRAPHICS.md](GRAPHICS.md). Their host C tests validate actual shared numerical
+helpers; they are not evidence that AppKit or the guest application runs.
 
 ## Workload and controls
 
 The track table uses `NSTableView`'s public data source callbacks inside an
-`NSScrollView`. Selecting a row highlights the corresponding waveform. The
-waveform view shows the first 2,048 samples of each synthetic track, with a ruler
-in milliseconds at the project's sample rate. At the default 48 kHz that spans
-about 42.65 ms. The project duration is reported separately. Zoom changes the
-horizontal scale; scroll bars reveal the rest of the track list and mixer.
+`NSScrollView`. Selecting a row highlights its waveform lane and overview row
+and changes the signal-analysis preview. Each track has 512 synthetic tiles;
+the default eight-track project therefore has 4,096 tiles in a document about
+41,000 points wide. Zoom changes the horizontal scale from 0.25 to 4. Scroll
+bars reveal the rest of the timeline, track list and mixer. The overview outlines
+the timeline's actual visible rectangle and follows clip-view notifications.
+
+Each tile repeats the first 2,048 samples of its track as a drawing fixture.
+At the default 48 kHz those samples span about 42.65 ms. The ruler maps the grid
+to project duration, but tiles are not serialized audio clips or accurate signal
+segments at the ruler position. A separate 128-sample preview drives waveform,
+peak, RMS and spectrum displays. Values update when the selected track or model
+changes; there is no audio stream, animation timer or display-linked loop.
 
 Each mixer strip has a gain slider in the model's range of 0 to 2, a pan knob
 from -1 to 1, and numeric readouts. Drag a knob vertically, or focus it and use
@@ -45,10 +56,12 @@ controller tracks unsaved changes and asks before replacing or closing a dirty
 project. Canceling a file panel preserves the existing state. The information
 panel is a separate `NSPanel` and can be shown and closed repeatedly.
 
-This wave uses a compact controller and the shared model, rather than claiming
-coverage of `NSDocument`, `NSDocumentController`, autosave, versions, undo,
-drag-and-drop, accessibility or layer-backed rendering. The app draws a signal
-preview; it does not play or record audio. Those limits also apply to smoke mode.
+This workload uses a compact controller and the shared model. It does not cover
+`NSDocument`, `NSDocumentController`, autosave, versions, undo, drag-and-drop or
+accessibility. A child view hosts a real QuartzCore layer tree for the meters and
+spectrum, with explicit unavailable/error state. Its model-state checks do not
+prove visible compositing or GPU execution. The app draws synthetic previews;
+it does not play or record audio. Those limits also apply to smoke mode.
 
 ## Bounded smoke mode
 
@@ -72,6 +85,13 @@ The assertions cover these independent public paths:
 - A bitmap suitable for view caching, a fresh custom draw invocation, valid
   waveform envelopes and an opaque cached pixel. This is a functional drawing
   check, not a visual golden image or a high-DPI quality claim.
+- Large-document scrolling, visible-range culling, notification-driven overview
+  synchronization and shared selection across views. Captures cover only the
+  visible timeline rectangle, avoiding a bitmap of the entire large document.
+- A fresh overview drawing pass through at least 4,096 synthetic tiles, valid
+  preview analysis, actual layer-tree identity/count/scale, and a roundtrip
+  through AppKit backing-coordinate conversion. A `MACLINX_GRAPHICS` JSON record
+  explicitly labels layer observations as model state.
 - Showing and hiding the information panel; configuring native file panels
   without presenting a blocking modal dialog during smoke execution.
 - Actual model-backed Save and Open helpers using a unique temporary project,
@@ -103,8 +123,9 @@ python3 tools/compatibility/studio.py --build-dir /tmp/mx-studio-bundle \
 
 The package consists of a real `MaclinxStudioReference.app`, its Mach-O executable,
 Info.plist and provenance text. It requires AppKit, Foundation, CoreFoundation,
-Objective-C and libSystem from the explicitly selected guest library tree. An ad hoc signature
-does not constitute notarization or evidence of successful launch.
+QuartzCore, CoreGraphics, Objective-C and libSystem from the explicitly selected
+guest library tree. An ad hoc signature does not constitute notarization or
+evidence of successful launch.
 
 For an already operational, coordinated guest with its display environment set
 up, the registered runner passes `--smoke`, closes standard input, captures the
@@ -127,6 +148,7 @@ The standalone compilation command for the application source is:
 ```sh
 clang -target x86_64-apple-macos11.0 \
   -isysroot "$PWD/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk" \
+  -iframework "$PWD/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/CoreServices.framework/Frameworks" \
   -D__DARWIN_ONLY_UNIX_CONFORMANCE=1 -fblocks -fobjc-exceptions -fno-objc-arc \
   -std=gnu11 -Wall -Wextra -Werror -c tests/maclinx/appkit/StudioApp.m \
   -o /tmp/StudioApp.o

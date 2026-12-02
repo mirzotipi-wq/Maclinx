@@ -25,6 +25,9 @@ existing licenses; no new production implementation dependency was introduced.
 | [Audio Toolbox](https://developer.apple.com/documentation/audiotoolbox) | Component/AU v2 dispatch, PCM and rendering contracts | Audio Unit workload/test documentation |
 | [Core MIDI](https://developer.apple.com/documentation/coremidi) | Documented packet/client/port/endpoint interfaces and timestamps | MIDI wave notes and tests |
 | [Core Video](https://developer.apple.com/documentation/corevideo) | Display-link lifecycle and pixel-buffer contracts | Graphics wave notes |
+| [Core Media](https://developer.apple.com/documentation/coremedia) | Video-description matching, extension values, geometry and distinct attachment-copy contracts | Wave 08; PIXELMEDIA.md |
+| [Linux DRM render nodes](https://docs.kernel.org/gpu/drm-uapi.html#render-nodes) and [Khronos Vulkaninfo](https://github.com/KhronosGroup/Vulkan-Tools/blob/main/vulkaninfo/vulkaninfo.md) | Read-only graphics prerequisite observations; no inferred execution | Graphics diagnostics; Wave 08 |
+| [Ubuntu LLVM18 package files](https://packages.ubuntu.com/noble-updates/amd64/lld-18/filelist) | Versioned Darwin-linker discovery after a reproduced CI prerequisite failure | Wave 08 CI evidence |
 | [Accelerate](https://developer.apple.com/documentation/accelerate) | Public vDSP types, numerical API semantics and window/transform definitions | DSP wave notes and independent oracles |
 | [PulseAudio API](https://www.freedesktop.org/software/pulseaudio/doxygen/) | Existing backend's stream/error/format contracts | Audio backend evidence |
 | [PipeWire API](https://docs.pipewire.org/) | Native bridge format, stream and timing contracts | PipeWire evidence |

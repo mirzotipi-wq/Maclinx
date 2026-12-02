@@ -30,6 +30,10 @@
 #include <mach/mach_time.h>
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
+#include <stdint.h>
+#include <float.h>
+#include <pthread.h>
 
 #pragma mark - Format descriptions
 
@@ -125,40 +129,200 @@ OSStatus CMVideoFormatDescriptionCreate(CFAllocatorRef allocator, CMVideoCodecTy
 	if (formatDescriptionOut == NULL)
 		return kCMFormatDescriptionError_InvalidParameter;
 	*formatDescriptionOut = NULL;
-	struct opaqueCMFormatDescription *desc = newFormatDescription(allocator, kCMMediaType_Video, codecType, extensions);
-	if (desc == NULL)
+	// Video extensions contain property-list values and are deep-copied by contract.
+	if (extensions && (CFGetTypeID(extensions) != CFDictionaryGetTypeID()
+		|| !CFPropertyListIsValid(extensions, kCFPropertyListBinaryFormat_v1_0)))
+		return kCMFormatDescriptionError_InvalidParameter;
+	CFDictionaryRef copied = extensions
+		? (CFDictionaryRef)CFPropertyListCreateDeepCopy(allocator, extensions, kCFPropertyListImmutable) : NULL;
+	if (extensions && !copied)
 		return kCMFormatDescriptionError_AllocationFailed;
+	struct opaqueCMFormatDescription *desc = newFormatDescription(allocator, kCMMediaType_Video, codecType, NULL);
+	if (desc == NULL) {
+		if (copied)
+			CFRelease(copied);
+		return kCMFormatDescriptionError_AllocationFailed;
+	}
+	desc->extensions = copied;
 	desc->dimensions = (CMVideoDimensions){ width, height };
 	*formatDescriptionOut = desc;
 	return noErr;
 }
 
-/* The extensions are the buffer's propagated attachments (its color, aspect and chroma keys), as
-   Apple's are. */
+CFArrayRef CMVideoFormatDescriptionGetExtensionKeysCommonWithImageBuffers(void)
+{
+	static CFArrayRef keys;
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	pthread_mutex_lock(&lock);
+	if (!keys) {
+		const void* values[] = {
+			kCMFormatDescriptionExtension_CleanAperture,
+			kCMFormatDescriptionExtension_FieldCount,
+			kCMFormatDescriptionExtension_FieldDetail,
+			kCMFormatDescriptionExtension_PixelAspectRatio,
+			kCMFormatDescriptionExtension_ColorPrimaries,
+			kCMFormatDescriptionExtension_TransferFunction,
+			kCMFormatDescriptionExtension_GammaLevel,
+			kCMFormatDescriptionExtension_YCbCrMatrix,
+			kCMFormatDescriptionExtension_ICCProfile,
+			kCMFormatDescriptionExtension_ChromaLocationTopField,
+			kCMFormatDescriptionExtension_ChromaLocationBottomField,
+		};
+		keys = CFArrayCreate(kCFAllocatorDefault, values, sizeof(values) / sizeof(values[0]), &kCFTypeArrayCallBacks);
+	}
+	CFArrayRef result = keys;
+	pthread_mutex_unlock(&lock);
+	return result;
+}
+
+static Boolean imageBufferDescriptionFields(CVImageBufferRef imageBuffer,
+	CMVideoDimensions* dimensions, CMVideoCodecType* codec)
+{
+	if (!imageBuffer)
+		return false;
+	CFTypeID type = CFGetTypeID(imageBuffer);
+	Boolean pixelBuffer = type == CVPixelBufferGetTypeID();
+	// The existing OpenGL texture implementation shares CVImageBuffer's base.
+	if (!pixelBuffer && type != CVOpenGLTextureGetTypeID())
+		return false;
+	CGSize size = CVImageBufferGetEncodedSize(imageBuffer);
+	if (!isfinite(size.width) || !isfinite(size.height) || size.width <= 0 || size.height <= 0
+		|| size.width > INT32_MAX || size.height > INT32_MAX
+		|| floor(size.width) != size.width || floor(size.height) != size.height)
+		return false;
+	*dimensions = (CMVideoDimensions){ (int32_t)size.width, (int32_t)size.height };
+	*codec = pixelBuffer ? CVPixelBufferGetPixelFormatType(imageBuffer) : 0;
+	return true;
+}
+
+/* Only the shared formatting keys belong in the description. Propagation mode
+   controls CVBuffer propagation; it does not exclude a common formatting key. */
 OSStatus CMVideoFormatDescriptionCreateForImageBuffer(CFAllocatorRef allocator, CVImageBufferRef imageBuffer,
 	CMVideoFormatDescriptionRef *formatDescriptionOut)
 {
 	if (formatDescriptionOut != NULL)
 		*formatDescriptionOut = NULL;
-	if (imageBuffer == NULL || formatDescriptionOut == NULL || CFGetTypeID(imageBuffer) != CVPixelBufferGetTypeID())
+	CMVideoDimensions dimensions;
+	CMVideoCodecType codec;
+	if (formatDescriptionOut == NULL || !imageBufferDescriptionFields(imageBuffer, &dimensions, &codec))
 		return kCMFormatDescriptionError_InvalidParameter;
-	CFDictionaryRef extensions = CVBufferCopyAttachments(imageBuffer, kCVAttachmentMode_ShouldPropagate);
-	OSStatus status = CMVideoFormatDescriptionCreate(allocator, CVPixelBufferGetPixelFormatType(imageBuffer),
-		(int32_t)CVPixelBufferGetWidth(imageBuffer), (int32_t)CVPixelBufferGetHeight(imageBuffer), extensions,
-		formatDescriptionOut);
-	if (extensions != NULL)
-		CFRelease(extensions);
+	CFArrayRef keys = CMVideoFormatDescriptionGetExtensionKeysCommonWithImageBuffers();
+	if (!keys)
+		return kCMFormatDescriptionError_AllocationFailed;
+	CFMutableDictionaryRef extensions = CFDictionaryCreateMutable(allocator, 0,
+		&kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	if (!extensions)
+		return kCMFormatDescriptionError_AllocationFailed;
+	for (CFIndex i = 0; i < CFArrayGetCount(keys); ++i) {
+		CFStringRef key = CFArrayGetValueAtIndex(keys, i);
+		CFTypeRef value = CVBufferCopyAttachment(imageBuffer, key, NULL);
+		if (value) {
+			CFDictionarySetValue(extensions, key, value);
+			CFRelease(value);
+		}
+	}
+	if (CFGetTypeID(imageBuffer) == CVPixelBufferGetTypeID()) {
+		size_t rowBytes = CVPixelBufferGetBytesPerRow(imageBuffer);
+		if (rowBytes > INT64_MAX) {
+			CFRelease(extensions);
+			return kCMFormatDescriptionError_InvalidParameter;
+		}
+		int64_t value = (int64_t)rowBytes;
+		CFNumberRef number = CFNumberCreate(allocator, kCFNumberSInt64Type, &value);
+		if (!number) {
+			CFRelease(extensions);
+			return kCMFormatDescriptionError_AllocationFailed;
+		}
+		CFDictionarySetValue(extensions, kCMFormatDescriptionExtension_BytesPerRow, number);
+		CFRelease(number);
+	}
+	OSStatus status = CMVideoFormatDescriptionCreate(allocator, codec, dimensions.width,
+		dimensions.height, extensions, formatDescriptionOut);
+	CFRelease(extensions);
 	return status;
 }
 
 Boolean CMVideoFormatDescriptionMatchesImageBuffer(CMVideoFormatDescriptionRef desc, CVImageBufferRef imageBuffer)
 {
-	if (desc == NULL || imageBuffer == NULL || desc->mediaType != kCMMediaType_Video
-		|| CFGetTypeID(imageBuffer) != CVPixelBufferGetTypeID())
+	CMVideoDimensions dimensions;
+	CMVideoCodecType codec;
+	if (desc == NULL || CFGetTypeID(desc) != CMFormatDescriptionGetTypeID()
+		|| desc->mediaType != kCMMediaType_Video || !imageBufferDescriptionFields(imageBuffer, &dimensions, &codec))
 		return false;
-	return desc->subType == CVPixelBufferGetPixelFormatType(imageBuffer)
-		&& desc->dimensions.width == (int32_t)CVPixelBufferGetWidth(imageBuffer)
-		&& desc->dimensions.height == (int32_t)CVPixelBufferGetHeight(imageBuffer);
+	if (desc->subType != codec || desc->dimensions.width != dimensions.width
+		|| desc->dimensions.height != dimensions.height)
+		return false;
+	CFArrayRef keys = CMVideoFormatDescriptionGetExtensionKeysCommonWithImageBuffers();
+	if (!keys)
+		return false;
+	for (CFIndex i = 0; i < CFArrayGetCount(keys); ++i) {
+		CFStringRef key = CFArrayGetValueAtIndex(keys, i);
+		CFTypeRef expected = CMFormatDescriptionGetExtension(desc, key);
+		CFTypeRef actual = CVBufferCopyAttachment(imageBuffer, key, NULL);
+		Boolean equal = expected == actual || (expected && actual && CFEqual(expected, actual));
+		if (actual)
+			CFRelease(actual);
+		if (!equal)
+			return false;
+	}
+	CFTypeRef row = CMFormatDescriptionGetExtension(desc, kCMFormatDescriptionExtension_BytesPerRow);
+	if (row && CFGetTypeID(imageBuffer) == CVPixelBufferGetTypeID()) {
+		int64_t value;
+		if (CFGetTypeID(row) != CFNumberGetTypeID() || !CFNumberGetValue(row, kCFNumberSInt64Type, &value)
+			|| value < 0 || (uint64_t)value != CVPixelBufferGetBytesPerRow(imageBuffer))
+			return false;
+	}
+	return true;
+}
+
+static Boolean videoExtensionNumber(CFTypeRef dictionary, CFStringRef key, double* result)
+{
+	if (!dictionary || CFGetTypeID(dictionary) != CFDictionaryGetTypeID())
+		return false;
+	CFTypeRef number = CFDictionaryGetValue(dictionary, key);
+	return number && CFGetTypeID(number) == CFNumberGetTypeID()
+		&& CFNumberGetValue(number, kCFNumberDoubleType, result) && isfinite(*result);
+}
+
+CGRect CMVideoFormatDescriptionGetCleanAperture(CMVideoFormatDescriptionRef videoDesc, Boolean originIsAtTopLeft)
+{
+	CMVideoDimensions dimensions = CMVideoFormatDescriptionGetDimensions(videoDesc);
+	CGRect encoded = CGRectMake(0, 0, dimensions.width, dimensions.height);
+	CFTypeRef aperture = CMFormatDescriptionGetExtension(videoDesc, kCMFormatDescriptionExtension_CleanAperture);
+	double width, height, x, y;
+	if (!videoExtensionNumber(aperture, kCMFormatDescriptionKey_CleanApertureWidth, &width)
+		|| !videoExtensionNumber(aperture, kCMFormatDescriptionKey_CleanApertureHeight, &height)
+		|| !videoExtensionNumber(aperture, kCMFormatDescriptionKey_CleanApertureHorizontalOffset, &x)
+		|| !videoExtensionNumber(aperture, kCMFormatDescriptionKey_CleanApertureVerticalOffset, &y)
+		|| width <= 0 || height <= 0)
+		return encoded;
+	x = (dimensions.width - width) / 2 + x;
+	y = (dimensions.height - height) / 2 + (originIsAtTopLeft ? -y : y);
+	if (!isfinite(x) || !isfinite(y)
+		|| (sizeof(CGFloat) < sizeof(double) && (fabs(x) > FLT_MAX || fabs(y) > FLT_MAX
+			|| width > FLT_MAX || height > FLT_MAX)))
+		return encoded;
+	return CGRectMake(x, y, width, height);
+}
+
+CGSize CMVideoFormatDescriptionGetPresentationDimensions(CMVideoFormatDescriptionRef videoDesc,
+	Boolean usePixelAspectRatio, Boolean useCleanAperture)
+{
+	CMVideoDimensions dimensions = CMVideoFormatDescriptionGetDimensions(videoDesc);
+	CGSize result = useCleanAperture ? CMVideoFormatDescriptionGetCleanAperture(videoDesc, true).size
+		: CGSizeMake(dimensions.width, dimensions.height);
+	if (usePixelAspectRatio) {
+		CFTypeRef aspect = CMFormatDescriptionGetExtension(videoDesc, kCMFormatDescriptionExtension_PixelAspectRatio);
+		double horizontal, vertical;
+		if (videoExtensionNumber(aspect, kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing, &horizontal)
+			&& videoExtensionNumber(aspect, kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing, &vertical)
+			&& horizontal > 0 && vertical > 0) {
+			double width = result.width * (horizontal / vertical);
+			if (isfinite(width) && width > 0 && (sizeof(CGFloat) >= sizeof(double) || width <= FLT_MAX))
+				result.width = width;
+		}
+	}
+	return result;
 }
 
 CMVideoDimensions CMVideoFormatDescriptionGetDimensions(CMVideoFormatDescriptionRef videoDesc)
@@ -633,6 +797,8 @@ CFArrayRef CMSampleBufferGetSampleAttachmentsArray(CMSampleBufferRef sbuf, Boole
 
 static void releaseParentBlock(void *refcon, void *doomedMemoryBlock, size_t sizeInBytes)
 {
+	(void)doomedMemoryBlock;
+	(void)sizeInBytes;
 	CFRelease((CMBlockBufferRef)refcon);
 }
 

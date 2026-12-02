@@ -21,6 +21,9 @@ CV_EXPORT CFStringRef CVYCbCrMatrixGetStringForIntegerCodePoint(int32_t yCbCrMat
 CV_EXPORT int32_t CVYCbCrMatrixGetIntegerCodePointForString(CFStringRef yCbCrMatrixString);
 
 extern const CFStringRef kCVImageBufferPixelAspectRatioKey;
+extern const CFStringRef kCVImageBufferFieldCountKey;
+extern const CFStringRef kCVImageBufferFieldDetailKey;
+extern const CFStringRef kCVImageBufferICCProfileKey;
 extern const CFStringRef kCVImageBufferGammaLevelKey;
 extern const CFStringRef kCVImageBufferYCbCrMatrixKey;
 extern const CFStringRef kCVImageBufferColorPrimariesKey;
@@ -30,6 +33,7 @@ extern const CFStringRef kCVImageBufferAmbientViewingEnvironmentKey;
 extern const CFStringRef kCVImageBufferCGColorSpaceKey;
 
 extern const CFStringRef kCVImageBufferChromaLocationTopFieldKey;
+extern const CFStringRef kCVImageBufferChromaLocationBottomFieldKey;
 extern const CFStringRef kCVImageBufferChromaLocation_Left;
 extern const CFStringRef kCVImageBufferChromaLocation_Bottom;
 extern const CFStringRef kCVImageBufferChromaLocation_BottomLeft;

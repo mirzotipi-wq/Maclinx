@@ -15,6 +15,28 @@ SPEC.loader.exec_module(guest)
 
 
 class GuestEvidence(unittest.TestCase):
+    def test_declared_block_needs_its_exact_marker_and_nonzero_code(self):
+        probe = {"success_marker": "PASS example", "blocked_exit_code": 77,
+                 "blocked_marker": "BLOCKED example no-display"}
+        self.assertEqual(guest.classify_guest_result(probe, {"status": "failed", "returncode": 77},
+                         "BLOCKED example no-display\n")[0], "blocked")
+        for output in ("", "prefix BLOCKED example no-display", "PASS example\nBLOCKED example no-display",
+                       "FAIL example\nBLOCKED example no-display"):
+            self.assertEqual(guest.classify_guest_result(probe, {"status": "failed", "returncode": 77}, output)[0], "failed")
+        self.assertEqual(guest.classify_guest_result(probe, {"status": "passed", "returncode": 0},
+                         "BLOCKED example no-display")[0], "failed")
+
+    def test_unknown_block_code_and_failed_assertion_cannot_pass(self):
+        probe = {"success_marker": "PASS example"}
+        self.assertEqual(guest.classify_guest_result(probe, {"status": "failed", "returncode": 77},
+                         "BLOCKED example no-display")[0], "failed")
+        self.assertEqual(guest.classify_guest_result(probe, {"status": "failed", "returncode": 1},
+                         "PASS example")[0], "failed")
+        self.assertEqual(guest.classify_guest_result(probe, {"status": "passed", "returncode": 0},
+                         "FAIL example\nPASS example")[0], "failed")
+        self.assertEqual(guest.classify_guest_result(probe, {"status": "passed", "returncode": 0},
+                         "PASS example assertions=3")[0], "passed")
+
     def test_guest_absolute_symlink_resolves_inside_installation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

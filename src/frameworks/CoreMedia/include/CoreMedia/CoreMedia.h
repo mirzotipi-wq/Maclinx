@@ -259,10 +259,7 @@ void* CMVideoFormatDescriptionCreateFromBigEndianImageDescriptionBlockBuffer(voi
 void* CMVideoFormatDescriptionCreateFromBigEndianImageDescriptionData(void);
 void* CMVideoFormatDescriptionCreateFromH264ParameterSets(void);
 void* CMVideoFormatDescriptionCreateFromHEVCParameterSets(void);
-void* CMVideoFormatDescriptionGetCleanAperture(void);
-void* CMVideoFormatDescriptionGetExtensionKeysCommonWithImageBuffers(void);
 void* CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(void);
-void* CMVideoFormatDescriptionGetPresentationDimensions(void);
 void* CMVideoFormatDescriptionGetVideoDynamicRange(void);
 void* ColorsWheelContext_RotateRad(void);
 void* ColorsWheelContext_computeColorComponent(void);

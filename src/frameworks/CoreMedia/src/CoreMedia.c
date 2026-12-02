@@ -24,6 +24,7 @@
 #include <stdio.h>
 
 const CFStringRef kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms = CFSTR("SampleDescriptionExtensionAtoms");
+const CFStringRef kCMFormatDescriptionExtension_BytesPerRow = CFSTR("BytesPerRow");
 const CFStringRef kCMSampleAttachmentKey_NotSync = CFSTR("NotSync");
 const CFStringRef kCMSampleAttachmentKey_PartialSync = CFSTR("PartialSync");
 
@@ -1203,23 +1204,8 @@ void* CMVideoFormatDescriptionCreateFromHEVCParameterSets(void) {
     return NULL;
 }
 
-void* CMVideoFormatDescriptionGetCleanAperture(void) {
-    if (verbose) puts("STUB: CMVideoFormatDescriptionGetCleanAperture called");
-    return NULL;
-}
-
-void* CMVideoFormatDescriptionGetExtensionKeysCommonWithImageBuffers(void) {
-    if (verbose) puts("STUB: CMVideoFormatDescriptionGetExtensionKeysCommonWithImageBuffers called");
-    return NULL;
-}
-
 void* CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(void) {
     if (verbose) puts("STUB: CMVideoFormatDescriptionGetHEVCParameterSetAtIndex called");
-    return NULL;
-}
-
-void* CMVideoFormatDescriptionGetPresentationDimensions(void) {
-    if (verbose) puts("STUB: CMVideoFormatDescriptionGetPresentationDimensions called");
     return NULL;
 }
 

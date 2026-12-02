@@ -149,7 +149,32 @@ backend has five strictly compiled objects and host-helper tests, without a
 full native-PW framework link or live server result.
 
 The current base HAL driver and inherited latency/UID probes compile and link.
-The final rate-follow probe compiles; older-release AudioToolbox link inputs lack
+At the Wave 06 gate the rate-follow probe compiled; older-release AudioToolbox link inputs lacked
 AudioQueueAllocateBuffer/AudioQueueEnqueueBuffer. These are present in current
-source, so the missing older fixture exports are not classified as absent
-current implementations. No guest or audio service executed.
+source. Wave 07 resolved this link by building all 32 current AudioToolbox units
+and actual generated native FFmpeg bridges. All ten current CoreMIDI units also
+compile/link. Their explicit current-source replacements are held in an
+isolated link fixture with the identified older lower libraries; this remains
+link evidence, not a runnable current installation. No guest or audio service
+executed. Exact commands and hashes are in [Wave 07 evidence](evidence/WAVE_07_BUILD.json).
+
+## Wave 08 graphics and CI integration
+
+All seven current CoreVideo, seven IOSurface and ten CoreMedia units compile.
+Whole-framework links remain blocked by newer Darwin IOSurface service,
+logging and OpenGL exports missing from the older lower-runtime fixture. The
+current-source display-link and CPU pixel/media probe executables do link; the
+latter uses ordinary dead stripping to exclude unused GPU entry points. All
+five Studio sources strictly compile and link. No GPU, display, guest callback
+or pixel-rendering result is implied. [Wave 08](waves/WAVE_08.md) records exact
+scope, source hashes, failed dependencies and reproducible commands.
+
+The integrated host lane now has 27 passing CTest entries, including 151 Python
+tests. The real signing/checker regression is enabled locally. GitHub's Ubuntu
+run at `856fe179` independently passed all 25 then-published host entries with
+leak checking enabled. Its subsequent fixture stage found only a tool-discovery
+block: Ubuntu exposes `ld64.lld-18` on PATH. The builder now accepts that name;
+an isolated versioned-PATH fixture build passed all 33 metadata assertions
+locally. That local tool is LLVM19 under an alias; the next CI run supplies the
+actual Ubuntu toolchain result. Failure JSON is now printed in workflow logs
+as well as retained in artifacts.

@@ -240,9 +240,16 @@
           "kind": "source-inspection",
           "path": "src/external/cocotron/CoreGraphics/CMakeLists.txt",
           "detail": "Wave 01 scoped source review: CPU drawing, geometry and text integration. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
+          "detail": "Bounded Studio drawing/backing workload linked; no CPU rendered pixels or GPU execution captured."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/maclinx/appkit/StudioApp.m"
+      ],
       "missing_tests": [
         "Guest bitmap readback and font rendering"
       ],
@@ -256,11 +263,18 @@
         "audio_importance": 4,
         "startup_importance": 4,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 3,
         "regression_risk": 4,
         "complexity": 4
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "python3 tools/compatibility/guest.py --probe studio --build-dir OUTPUT --guest-root ACTUAL_LINK_ROOT --link",
+          "evidence": "Bounded Studio drawing/backing workload linked; no CPU rendered pixels or GPU execution captured. See docs/maclinx/waves/WAVE_08.md and exact source hashes in WAVE_08_BUILD.json."
+        }
+      ]
     },
     {
       "id": "graphics.text",
@@ -304,9 +318,16 @@
           "kind": "source-inspection",
           "path": "src/external/cocotron/QuartzCore/CMakeLists.txt",
           "detail": "Wave 01 scoped source review: Layer compositing and transactions. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
+          "detail": "Original Studio hosts an actual 67-layer model and smoke assertions; successful compilation/linking does not prove composition/presentation."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/maclinx/appkit/StudioGraphicsView.m"
+      ],
       "missing_tests": [
         "Layer-backed guest rendering and animation"
       ],
@@ -320,11 +341,18 @@
         "audio_importance": 4,
         "startup_importance": 4,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 3,
         "regression_risk": 4,
         "complexity": 4
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "python3 tools/compatibility/guest.py --probe studio --build-dir OUTPUT --guest-root ACTUAL_LINK_ROOT --link",
+          "evidence": "Original Studio hosts an actual 67-layer model and smoke assertions; successful compilation/linking does not prove composition/presentation. See docs/maclinx/waves/WAVE_08.md and exact source hashes in WAVE_08_BUILD.json."
+        }
+      ]
     },
     {
       "id": "desktop.appkit",
@@ -336,10 +364,17 @@
           "kind": "source-inspection",
           "path": "src/external/cocotron/AppKit/CMakeLists.txt",
           "detail": "Wave 01 scoped source review: Application, window, view, controls and responder chain. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
+          "detail": "Original five-source Studio drawing/layer/scroll/backing workload compiles and links; helpers pass native tests, no AppKit execution."
         }
       ],
       "existing_tests": [
-        "tests/appkit-app-api-compat.m"
+        "tests/appkit-app-api-compat.m",
+        "tests/maclinx/graphics/studio_graphics_contracts.c",
+        "tests/maclinx/appkit/StudioGraphicsView.m"
       ],
       "missing_tests": [
         "Interactive GUI and document behavior through Maclinx"
@@ -361,7 +396,14 @@
         "regression_risk": 5,
         "complexity": 5
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "python3 tools/compatibility/guest.py --probe studio --build-dir OUTPUT --guest-root ACTUAL_LINK_ROOT --link",
+          "evidence": "Original five-source Studio drawing/layer/scroll/backing workload compiles and links; helpers pass native tests, no AppKit execution. See docs/maclinx/waves/WAVE_08.md and exact source hashes in WAVE_08_BUILD.json."
+        }
+      ]
     },
     {
       "id": "audio.hal",
@@ -988,9 +1030,17 @@
           "kind": "source-inspection",
           "path": "src/frameworks/CoreVideo/src/CVPixelBuffer.c",
           "detail": "Wave 01 scoped source review: CPU pixel buffers, attachments and sharing. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
+          "detail": "Planar layout/wrapping/attachment contracts repaired. Actual layout helper passes 80841 checks; CPU current-source probe links, full framework lower dependencies blocked."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/maclinx/graphics/pixelmedia_contracts.c",
+        "tests/maclinx/graphics/pixelmedia_contracts_host.c"
+      ],
       "missing_tests": [
         "Guest buffer lifecycle and texture readback"
       ],
@@ -1005,11 +1055,24 @@
         "audio_importance": 3,
         "startup_importance": 3,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 3,
         "regression_risk": 3,
         "complexity": 3
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "python3 tools/compatibility/guest.py --probe pixelmedia-current-source --build-dir OUTPUT --guest-root ACTUAL_LINK_ROOT --link",
+          "evidence": "Planar layout/wrapping/attachment contracts repaired. Actual layout helper passes 80841 checks; CPU current-source probe links, full framework lower dependencies blocked. See docs/maclinx/waves/WAVE_08.md and exact source hashes in WAVE_08_BUILD.json."
+        },
+        {
+          "state": "behavior-validated",
+          "context": "linux-host",
+          "command": "ctest --test-dir BUILD -R pixelmedia_layout --output-on-failure",
+          "evidence": "Actual production layout helper only:80841 repeated arithmetic/boundary assertions; no CF object, IOSurface or guest API execution."
+        }
+      ]
     },
     {
       "id": "graphics.displaylink",
@@ -1021,10 +1084,17 @@
           "kind": "source-inspection",
           "path": "src/frameworks/CoreVideo/src/CVDisplayLink.mm",
           "detail": "Wave 01 scoped source review: Display link lifecycle and callback timing. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
+          "detail": "Display lifecycle/errors, synchronized state and unknown latency repaired; current source probe links, callbacks unexecuted."
         }
       ],
       "existing_tests": [
-        "tests/src/cvdisplaylink_lifecycle.c"
+        "tests/src/cvdisplaylink_lifecycle.c",
+        "tests/maclinx/graphics/displaylink_contracts.cpp",
+        "tests/maclinx/graphics/displaylink_contracts_header.c"
       ],
       "missing_tests": [
         "Guest callback timing; physical display timing remains separate"
@@ -1043,7 +1113,14 @@
         "regression_risk": 3,
         "complexity": 2
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "python3 tools/compatibility/guest.py --probe displaylink-current-source --build-dir OUTPUT --guest-root ACTUAL_LINK_ROOT --link",
+          "evidence": "Display lifecycle/errors, synchronized state and unknown latency repaired; current source probe links, callbacks unexecuted. See docs/maclinx/waves/WAVE_08.md and exact source hashes in WAVE_08_BUILD.json."
+        }
+      ]
     },
     {
       "id": "graphics.imageio",
@@ -1120,6 +1197,11 @@
           "kind": "source-inspection",
           "path": "src/frameworks/OpenGL/swap_pacing.h",
           "detail": "Wave 01 scoped source review: Native GL/EGL bridge and swap pacing. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "documentation",
+          "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
+          "detail": "Host display/DRM prerequisites observed only. No Metal/Vulkan/OpenGL execution or performance claim; full graphics links expose older lower-runtime dependencies."
         }
       ],
       "existing_tests": [
@@ -1154,6 +1236,11 @@
           "kind": "source-inspection",
           "path": "src/external/metal/CMakeLists.txt",
           "detail": "Wave 01 scoped source review: MSL compiler and Vulkan translation. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "documentation",
+          "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
+          "detail": "Host display/DRM prerequisites observed only. No Metal/Vulkan/OpenGL execution or performance claim; full graphics links expose older lower-runtime dependencies."
         }
       ],
       "existing_tests": [],
@@ -1352,10 +1439,16 @@
           "kind": "source-inspection",
           "path": "src/frameworks/CoreMedia/src/CMCore.c",
           "detail": "Wave 01 scoped source review: Format descriptions, sample buffers and attachments. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_08_BUILD.json",
+          "detail": "Video common-key/stride matching, deep extension snapshots and geometry repaired; CM/CV empty copy distinction retained. Current-source probe links; no guest execution."
         }
       ],
       "existing_tests": [
-        "tests/src/coremedia_objects.c"
+        "tests/src/coremedia_objects.c",
+        "tests/maclinx/graphics/pixelmedia_contracts.c"
       ],
       "missing_tests": [
         "Attachment and bytes-per-row matching plus guest ownership"
@@ -1375,7 +1468,14 @@
         "regression_risk": 3,
         "complexity": 3
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "python3 tools/compatibility/guest.py --probe pixelmedia-current-source --build-dir OUTPUT --guest-root ACTUAL_LINK_ROOT --link",
+          "evidence": "Video common-key/stride matching, deep extension snapshots and geometry repaired; CM/CV empty copy distinction retained. Current-source probe links; no guest execution. See docs/maclinx/waves/WAVE_08.md and exact source hashes in WAVE_08_BUILD.json."
+        }
+      ]
     },
     {
       "id": "media.av",

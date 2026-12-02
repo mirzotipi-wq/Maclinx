@@ -106,6 +106,14 @@ maclinx_test(studio_waveform appkit/StudioWaveform.c appkit/test_waveform.c)
 target_link_libraries(studio_waveform PRIVATE m)
 maclinx_instrument(studio_waveform)
 
+maclinx_test(pixelmedia_layout graphics/pixelmedia_contracts_host.c)
+maclinx_instrument(pixelmedia_layout)
+
+maclinx_test(studio_graphics appkit/StudioGraphics.c graphics/studio_graphics_contracts.c)
+target_include_directories(studio_graphics PRIVATE appkit)
+target_link_libraries(studio_graphics PRIVATE m)
+maclinx_instrument(studio_graphics)
+
 maclinx_test(original_au_dsp audiounit/OriginalDSP.cpp audiounit/dsp_tests.cpp)
 target_link_libraries(original_au_dsp PRIVATE m)
 maclinx_instrument(original_au_dsp)

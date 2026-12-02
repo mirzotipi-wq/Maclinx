@@ -45,6 +45,12 @@ static void pixelBufferFinalize(CFTypeRef cf)
 		buffer->surface = NULL;
 	} else if (buffer->ownsMemory) {
 		free(buffer->memory);
+	} else if (buffer->releasePlanarCallback) {
+		const void* addresses[kMaxPlanes];
+		for (size_t i = 0; i < buffer->planeCount; ++i)
+			addresses[i] = buffer->planeAddresses[i];
+		buffer->releasePlanarCallback(buffer->releaseRefCon, buffer->memory,
+			buffer->dataSize, buffer->planeCount, addresses);
 	} else if (buffer->releaseCallback) {
 		buffer->releaseCallback(buffer->releaseRefCon, buffer->memory);
 	}
@@ -134,11 +140,6 @@ static const struct __CVFormat* formatForType(OSType type)
 	return NULL;
 }
 
-static size_t alignUp(size_t value, size_t alignment)
-{
-	return (value + alignment - 1) / alignment * alignment;
-}
-
 static Boolean numberFromAttributes(CFDictionaryRef attributes, CFStringRef key, size_t* value)
 {
 	CFTypeRef number = attributes ? CFDictionaryGetValue(attributes, key) : NULL;
@@ -202,7 +203,7 @@ static CFDictionaryRef createSurfaceProperties(CFDictionaryRef userProperties, c
 }
 
 // Takes the layout of the planes from the surface, which decides where they are.
-static void layoutFromSurface(struct __CVBuffer* buffer, const struct __CVFormat* format)
+static void layoutFromSurface(struct __CVBuffer* buffer)
 {
 	size_t planeCount = IOSurfaceGetPlaneCount(buffer->surface);
 	buffer->planeCount = planeCount;
@@ -233,9 +234,11 @@ Boolean CVIsCompressedPixelFormatAvailable(OSType pixelFormatType)
 CVReturn CVPixelBufferCreate(CFAllocatorRef allocator, size_t width, size_t height, OSType pixelFormatType,
 	CFDictionaryRef pixelBufferAttributes, CVPixelBufferRef* pixelBufferOut)
 {
-	if (pixelBufferOut == NULL || width == 0 || height == 0)
+	if (pixelBufferOut == NULL)
 		return kCVReturnInvalidArgument;
 	*pixelBufferOut = NULL;
+	if (width == 0 || height == 0)
+		return kCVReturnInvalidArgument;
 
 	const struct __CVFormat* format = formatForType(pixelFormatType);
 	if (format == NULL)
@@ -249,16 +252,14 @@ CVReturn CVPixelBufferCreate(CFAllocatorRef allocator, size_t width, size_t heig
 	size_t total = 0;
 	struct __CVPlane planes[kMaxPlanes] = {{ 0 }};
 	for (size_t i = 0; i < planeCount; i++) {
-		size_t planeWidth = (width + format->horizontalSubsampling[i] - 1) / format->horizontalSubsampling[i];
-		size_t planeHeight = (height + format->verticalSubsampling[i] - 1) / format->verticalSubsampling[i];
-		if (planeWidth > (SIZE_MAX - alignment) / format->bytesPerElement[i])
+		if (!cvPlaneLayout(width, height, format->horizontalSubsampling[i],
+			format->verticalSubsampling[i], format->bytesPerElement[i], alignment,
+			total, &planes[i], &total))
 			return kCVReturnAllocationFailed;
-		size_t bytesPerRow = alignUp(planeWidth * format->bytesPerElement[i], alignment);
-		if (planeHeight > (SIZE_MAX - total - 64) / bytesPerRow)
-			return kCVReturnAllocationFailed;
-		planes[i] = (struct __CVPlane) { planeWidth, planeHeight, bytesPerRow, alignUp(total, 64) };
-		total = planes[i].offset + bytesPerRow * planeHeight;
 	}
+	size_t aggregateRowBytes;
+	if (format->planeCount && !cvPlanarRowBytes(height, total, planes, planeCount, &aggregateRowBytes))
+		return kCVReturnAllocationFailed;
 
 	CVPixelBufferRef buffer = pixelBufferAllocate(allocator, width, height, pixelFormatType);
 	if (buffer == NULL)
@@ -280,7 +281,8 @@ CVReturn CVPixelBufferCreate(CFAllocatorRef allocator, size_t width, size_t heig
 			CFRelease(buffer);
 			return kCVReturnAllocationFailed;
 		}
-		layoutFromSurface(buffer, format);
+		layoutFromSurface(buffer);
+		buffer->dataSize = IOSurfaceGetAllocSize(buffer->surface);
 	} else {
 		if (posix_memalign((void**) &buffer->memory, 64, total) != 0 || buffer->memory == NULL) {
 			buffer->memory = NULL;
@@ -298,6 +300,7 @@ CVReturn CVPixelBufferCreate(CFAllocatorRef allocator, size_t width, size_t heig
 CVReturn CVPixelBufferCreateWithIOSurface(CFAllocatorRef allocator, IOSurfaceRef surface,
 	CFDictionaryRef pixelBufferAttributes, CVPixelBufferRef* pixelBufferOut)
 {
+	(void) pixelBufferAttributes;
 	if (pixelBufferOut == NULL || surface == NULL)
 		return kCVReturnInvalidArgument;
 	*pixelBufferOut = NULL;
@@ -314,7 +317,7 @@ CVReturn CVPixelBufferCreateWithIOSurface(CFAllocatorRef allocator, IOSurfaceRef
 	if (buffer == NULL)
 		return kCVReturnAllocationFailed;
 	buffer->surface = (IOSurfaceRef) CFRetain(surface);
-	layoutFromSurface(buffer, NULL);
+	layoutFromSurface(buffer);
 	buffer->dataSize = IOSurfaceGetAllocSize(surface);
 
 	*pixelBufferOut = buffer;
@@ -330,9 +333,12 @@ CVReturn CVPixelBufferCreateWithBytes(CFAllocatorRef allocator, size_t width, si
 	void* baseAddress, size_t bytesPerRow, CVPixelBufferReleaseBytesCallback releaseCallback, void* releaseRefCon,
 	CFDictionaryRef pixelBufferAttributes, CVPixelBufferRef* pixelBufferOut)
 {
-	if (pixelBufferOut == NULL || baseAddress == NULL || width == 0 || height == 0 || bytesPerRow == 0)
+	(void) pixelBufferAttributes;
+	if (pixelBufferOut == NULL)
 		return kCVReturnInvalidArgument;
 	*pixelBufferOut = NULL;
+	if (baseAddress == NULL || width == 0 || height == 0 || bytesPerRow == 0)
+		return kCVReturnInvalidArgument;
 	if (height > SIZE_MAX / bytesPerRow)
 		return kCVReturnInvalidArgument;
 
@@ -362,9 +368,47 @@ CVReturn CVPixelBufferCreateWithPlanarBytes(CFAllocatorRef allocator, size_t wid
 	CVPixelBufferReleasePlanarBytesCallback releaseCallback, void* releaseRefCon,
 	CFDictionaryRef pixelBufferAttributes, CVPixelBufferRef* pixelBufferOut)
 {
-	if (pixelBufferOut != NULL)
-		*pixelBufferOut = NULL;
-	return kCVReturnInvalidPixelFormat;
+	(void) pixelBufferAttributes;
+	if (pixelBufferOut == NULL)
+		return kCVReturnInvalidArgument;
+	*pixelBufferOut = NULL;
+	if (width == 0 || height == 0 || numberOfPlanes == 0 || numberOfPlanes > kMaxPlanes
+		|| planeBaseAddress == NULL || planeWidth == NULL || planeHeight == NULL || planeBytesPerRow == NULL)
+		return kCVReturnInvalidArgument;
+	const struct __CVFormat* format = formatForType(pixelFormatType);
+	if (format == NULL || format->planeCount == 0)
+		return kCVReturnInvalidPixelFormat;
+	if (numberOfPlanes != format->planeCount)
+		return kCVReturnInvalidArgument;
+
+	struct __CVPlane planes[kMaxPlanes] = {{ 0 }};
+	size_t total = 0;
+	for (size_t i = 0; i < numberOfPlanes; ++i) {
+		planes[i] = (struct __CVPlane){ planeWidth[i], planeHeight[i], planeBytesPerRow[i], 0 };
+		size_t span;
+		if (!cvExternalPlaneValid(width, height, format->horizontalSubsampling[i],
+			format->verticalSubsampling[i], format->bytesPerElement[i], &planes[i],
+			(uintptr_t)planeBaseAddress[i], &span) || !cvSizeAdd(total, span, &total))
+			return kCVReturnInvalidArgument;
+	}
+	size_t aggregateRowBytes;
+	if ((dataSize != 0 && dataSize < total)
+		|| !cvPlanarRowBytes(height, dataSize, planes, numberOfPlanes, &aggregateRowBytes))
+		return kCVReturnInvalidArgument;
+
+	CVPixelBufferRef buffer = pixelBufferAllocate(allocator, width, height, pixelFormatType);
+	if (buffer == NULL)
+		return kCVReturnAllocationFailed;
+	buffer->planeCount = numberOfPlanes;
+	memcpy(buffer->planes, planes, sizeof(planes));
+	memcpy(buffer->planeAddresses, planeBaseAddress, numberOfPlanes * sizeof(*planeBaseAddress));
+	buffer->externalPlanes = true;
+	buffer->memory = dataPtr;
+	buffer->dataSize = dataSize;
+	buffer->releasePlanarCallback = releaseCallback;
+	buffer->releaseRefCon = releaseRefCon;
+	*pixelBufferOut = buffer;
+	return kCVReturnSuccess;
 }
 
 CVPixelBufferRef CVPixelBufferRetain(CVPixelBufferRef buffer)
@@ -405,7 +449,13 @@ size_t CVPixelBufferGetHeight(CVPixelBufferRef buffer)
 
 size_t CVPixelBufferGetBytesPerRow(CVPixelBufferRef buffer)
 {
-	return buffer ? buffer->planes[0].bytesPerRow : 0;
+	if (!buffer)
+		return 0;
+	if (buffer->planeCount == 0)
+		return buffer->planes[0].bytesPerRow;
+	size_t rowBytes;
+	return cvPlanarRowBytes(buffer->height, buffer->dataSize, buffer->planes, buffer->planeCount, &rowBytes)
+		? rowBytes : 0;
 }
 
 OSType CVPixelBufferGetPixelFormatType(CVPixelBufferRef buffer)
@@ -433,6 +483,10 @@ void* CVPixelBufferGetBaseAddress(CVPixelBufferRef buffer)
 {
 	if (!buffer)
 		return NULL;
+	// Managed planar storage has no CVPlanarComponentInfo descriptor. Its luma
+	// bytes must not be exposed as if they were one; callers use the plane APIs.
+	if (buffer->planeCount)
+		return buffer->externalPlanes ? lockedBase(buffer) : NULL;
 	uint8_t* base = lockedBase(buffer);
 	return base ? base + buffer->planes[0].offset : NULL;
 }
@@ -451,6 +505,12 @@ void* CVPixelBufferGetBaseAddressOfPlane(CVPixelBufferRef buffer, size_t planeIn
 {
 	if (!buffer || planeIndex >= buffer->planeCount)
 		return NULL;
+	if (buffer->externalPlanes) {
+		pthread_mutex_lock(&buffer->lockMutex);
+		void* address = buffer->lockCount ? buffer->planeAddresses[planeIndex] : NULL;
+		pthread_mutex_unlock(&buffer->lockMutex);
+		return address;
+	}
 	uint8_t* base = lockedBase(buffer);
 	return base ? base + buffer->planes[planeIndex].offset : NULL;
 }
@@ -728,16 +788,13 @@ CFDictionaryRef CVBufferGetAttachments(CVBufferRef buffer, CVAttachmentMode atta
 
 CFDictionaryRef CVBufferCopyAttachments(CVBufferRef buffer, CVAttachmentMode attachmentMode)
 {
-	if (!buffer)
+	if (!buffer || (attachmentMode != kCVAttachmentMode_ShouldPropagate
+		&& attachmentMode != kCVAttachmentMode_ShouldNotPropagate))
 		return NULL;
 	pthread_mutex_lock(&attachmentLock);
 	CFDictionaryRef dictionary = attachmentDictionary(buffer, attachmentMode, false);
-	CFDictionaryRef copy;
-	if (dictionary)
-		copy = CFDictionaryCreateCopy(kCFAllocatorDefault, dictionary);
-	else
-		copy = CFDictionaryCreate(kCFAllocatorDefault, NULL, NULL, 0,
-			&kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	CFDictionaryRef copy = dictionary && CFDictionaryGetCount(dictionary) > 0
+		? CFDictionaryCreateCopy(kCFAllocatorDefault, dictionary) : NULL;
 	pthread_mutex_unlock(&attachmentLock);
 	return copy;
 }
@@ -766,6 +823,8 @@ void CVBufferPropagateAttachments(CVBufferRef sourceBuffer, CVBufferRef destinat
 	if (!sourceBuffer || !destinationBuffer || sourceBuffer == destinationBuffer)
 		return;
 	CFDictionaryRef propagating = CVBufferCopyAttachments(sourceBuffer, kCVAttachmentMode_ShouldPropagate);
+	if (!propagating)
+		return;
 	CVBufferSetAttachments(destinationBuffer, propagating, kCVAttachmentMode_ShouldPropagate);
 	CFRelease(propagating);
 }

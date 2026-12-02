@@ -10,6 +10,7 @@
 #import <AppKit/NSBitmapImageRep.h>
 #import <AppKit/NSButton.h>
 #import <AppKit/NSColor.h>
+#import <AppKit/NSClipView.h>
 #import <AppKit/NSEvent.h>
 #import <AppKit/NSFont.h>
 #import <AppKit/NSMenu.h>
@@ -25,6 +26,8 @@
 #import <AppKit/NSView.h>
 #import <AppKit/NSWindow.h>
 #import "StudioProject.h"
+#import "StudioGraphicsView.h"
+#include "StudioGraphics.h"
 #include "StudioWaveform.h"
 
 #include <math.h>
@@ -166,6 +169,7 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
     double zoom;
     NSSize viewport;
     unsigned draws;
+    NSUInteger clipsDrawn;
     BOOL validWaveforms;
 }
 - (void)setProject:(MXStudioProject *)value;
@@ -175,6 +179,8 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
 - (double)zoom;
 - (unsigned)drawCount;
 - (BOOL)validWaveforms;
+- (NSUInteger)visibleClipCount;
+- (NSUInteger)totalClipCount;
 - (void)zoomIn:(id)sender;
 - (void)zoomOut:(id)sender;
 - (void)resetTimeline:(id)sender;
@@ -200,33 +206,40 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
 - (double)zoom { return zoom; }
 - (unsigned)drawCount { return draws; }
 - (BOOL)validWaveforms { return validWaveforms; }
+- (NSUInteger)visibleClipCount { return clipsDrawn; }
+- (NSUInteger)totalClipCount { return [[project tracks] count]*MXStudioClipsPerTrack; }
 - (void)setViewportSize:(NSSize)value
 {
     viewport = value;
-    [self setFrameSize:NSMakeSize(fmax(320, value.width) * zoom,
-        fmax(value.height, 48 + [[project tracks] count] * 68))];
+    [self setFrameSize:NSMakeSize(fmax(value.width,
+        MXStudioTimelineLeft+MXStudioClipsPerTrack*MXStudioClipPitch*zoom+16),
+        fmax(value.height, MXStudioTimelineTop+[[project tracks] count]*MXStudioLanePitch))];
     [self setNeedsDisplay:YES];
 }
 - (void)zoomIn:(id)sender { (void)sender; zoom = fmin(4, zoom * 2); [self setViewportSize:viewport]; }
-- (void)zoomOut:(id)sender { (void)sender; zoom = fmax(1, zoom / 2); [self setViewportSize:viewport]; }
+- (void)zoomOut:(id)sender { (void)sender; zoom = fmax(0.25, zoom / 2); [self setViewportSize:viewport]; }
 - (void)resetTimeline:(id)sender { (void)sender; zoom = 1; [self setViewportSize:viewport]; }
 - (void)drawRect:(NSRect)dirty
 {
-    ++draws; validWaveforms = YES;
+    ++draws; validWaveforms = YES; clipsDrawn=0;
     [rgb(0.07,0.11,0.16) setFill]; [NSBezierPath fillRect:dirty];
-    CGFloat left = 130, width = fmax(1, NSWidth([self bounds]) - left - 16);
+    CGFloat left=MXStudioTimelineLeft, pitch=MXStudioClipPitch*zoom, clipWidth=MXStudioClipWidth*zoom;
     const size_t frames = 2048;
-    size_t bins = (size_t)fmin(1024, fmax(16, floor(width)));
-    double milliseconds = (frames - 1) * 1000.0 / [project sampleRate];
-    draw_text(@"SIGNAL DETAIL", NSMakeRect(12,14,116,20), 10, rgb(0.65,0.72,0.79));
-    for (unsigned tick = 0; tick <= 8; ++tick) {
-        CGFloat x = left + width * tick / 8;
-        draw_text([NSString stringWithFormat:@"%.1f ms", milliseconds*tick/8],
-                  NSMakeRect(x,13,65,18), 10, rgb(0.65,0.72,0.79));
-    }
+    const size_t bins=32;
     NSArray *tracks = [project tracks];
-    for (NSUInteger trackIndex = 0; trackIndex < [tracks count]; ++trackIndex) {
-        CGFloat top = 48 + trackIndex * 68;
+    MXStudioIndexRange clips, lanes;
+    if (!MXStudioVisibleIndices(MXStudioClipsPerTrack,left,pitch,clipWidth,
+            NSMinX(dirty),NSWidth(dirty),&clips) ||
+        !MXStudioVisibleIndices([tracks count],MXStudioTimelineTop,MXStudioLanePitch,66,
+            NSMinY(dirty),NSHeight(dirty),&lanes)) { validWaveforms=NO; return; }
+    draw_text(@"REPEAT PREVIEWS",NSMakeRect(12,8,116,20),9,rgb(0.65,0.72,0.79));
+    for (NSUInteger clip=clips.first;clip<clips.limit;++clip) {
+        if (clip%4) continue;
+        draw_text([NSString stringWithFormat:@"%.2f s",[project duration]*clip/MXStudioClipsPerTrack],
+            NSMakeRect(left+clip*pitch,8,70,18),9,rgb(0.65,0.72,0.79));
+    }
+    for (NSUInteger trackIndex=lanes.first;trackIndex<lanes.limit;++trackIndex) {
+        CGFloat top=MXStudioTimelineTop+trackIndex*MXStudioLanePitch;
         NSRect lane = NSMakeRect(0,top,NSWidth([self bounds]),66);
         if (!NSIntersectsRect(dirty,lane)) continue;
         [(selected == (NSInteger)trackIndex ? rgb(0.13,0.22,0.29) : rgb(0.10,0.15,0.21)) setFill];
@@ -236,7 +249,7 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
         draw_text([track objectForKey:@"name"], NSMakeRect(12,top+11,110,20), 12, color);
         draw_text([NSString stringWithFormat:@"%.0f Hz", [[track objectForKey:@"frequency"] doubleValue]],
                   NSMakeRect(12,top+34,110,18), 10, rgb(0.67,0.73,0.79));
-        float samples[2048], minimums[1024], maximums[1024];
+        float samples[2048], minimums[32], maximums[32];
         double gain = [[track objectForKey:@"gain"] doubleValue];
         if ([[track objectForKey:@"mute"] boolValue]) gain = 0;
         for (size_t sample = 0; sample < frames; ++sample)
@@ -245,15 +258,25 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
         if (!MXStudioWaveformBins(samples,frames,1,0,bins,minimums,maximums)) {
             validWaveforms = NO; continue;
         }
-        [color setStroke];
         NSBezierPath *wave = [NSBezierPath bezierPath]; [wave setLineWidth:1];
         CGFloat middle = top + 33;
-        for (size_t bin = 0; bin < bins; ++bin) {
-            CGFloat x = left + width * bin / (bins - 1);
-            [wave moveToPoint:NSMakePoint(x,middle - maximums[bin]*14)];
-            [wave lineToPoint:NSMakePoint(x,middle - minimums[bin]*14)];
+        for (NSUInteger clip=clips.first;clip<clips.limit;++clip) {
+            CGFloat x=left+clip*pitch;
+            NSRect tile=NSMakeRect(x,top+6,clipWidth,54);
+            [[color colorWithAlphaComponent:0.16] setFill]; [NSBezierPath fillRect:tile];
+            if (zoom>=1) draw_text([NSString stringWithFormat:@"%lu.%lu",(unsigned long)trackIndex+1,(unsigned long)clip+1],
+                NSMakeRect(x+3,top+8,clipWidth-6,13),8,color);
+            for (size_t bin=0;bin<bins;++bin) {
+                CGFloat point=x+3+(clipWidth-6)*bin/(bins-1);
+                [wave moveToPoint:NSMakePoint(point,middle-maximums[bin]*9)];
+                [wave lineToPoint:NSMakePoint(point,middle-minimums[bin]*9)];
+            }
+            [color setFill];
+            for (NSUInteger control=0;control<3;++control)
+                [NSBezierPath fillRect:NSMakeRect(x+3+control*(clipWidth-6)/3,top+56,(clipWidth-9)/3,2)];
+            ++clipsDrawn;
         }
-        [wave stroke];
+        [color setStroke]; [wave stroke];
     }
 }
 @end
@@ -279,6 +302,7 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
     NSScrollView *trackScroll, *timelineScroll, *mixerScroll;
     MXTrackTable *trackTable;
     MXTimelineView *timeline;
+    MXStudioGraphicsView *graphics;
     NSTextField *heading, *status, *inspectorText;
     NSMutableArray *gains, *pans, *values;
     NSMenu *mainMenu, *contextMenu;
@@ -288,6 +312,7 @@ static NSTextField *label(NSString *text, NSRect frame, CGFloat size)
 - (void)layoutContent;
 - (void)buildMixer;
 - (void)refresh;
+- (void)timelineBoundsChanged:(NSNotification *)notification;
 - (void)gainChanged:(id)sender;
 - (void)panChanged:(id)sender;
 - (void)centerPan:(id)sender;
@@ -331,21 +356,22 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
 }
 - (void)dealloc
 {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
     [window setDelegate:nil]; [trackTable setDelegate:nil]; [trackTable setDataSource:nil];
     [project release]; [projectURL release]; [inspector release]; [window release];
     [trackScroll release]; [timelineScroll release]; [mixerScroll release];
-    [trackTable release]; [timeline release]; [gains release]; [pans release]; [values release];
+    [trackTable release]; [timeline release]; [graphics release]; [gains release]; [pans release]; [values release];
     [mainMenu release]; [contextMenu release]; [super dealloc];
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note
 {
     (void)note;
-    window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1120,730)
+    window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1120,880)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
         backing:NSBackingStoreBuffered defer:NO];
     [window setTitle:@"Maclinx Studio — Reference Workload"];
-    [window setReleasedWhenClosed:NO]; [window setContentMinSize:NSMakeSize(780,560)]; [window setDelegate:self];
-    root = [[[MXStudioSurface alloc] initWithFrame:NSMakeRect(0,0,1120,730)] autorelease];
+    [window setReleasedWhenClosed:NO]; [window setContentMinSize:NSMakeSize(900,740)]; [window setDelegate:self];
+    root = [[[MXStudioSurface alloc] initWithFrame:NSMakeRect(0,0,1120,880)] autorelease];
     [window setContentView:root];
     heading = label(@"MACLINX STUDIO", NSMakeRect(20,17,450,30), 23); [root addSubview:heading];
     [root addSubview:label(@"Original signal workspace",NSMakeRect(22,49,340,20),12)];
@@ -355,7 +381,7 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     [open setAutoresizingMask:NSViewMinXMargin]; [save setAutoresizingMask:NSViewMinXMargin];
     [info setAutoresizingMask:NSViewMinXMargin]; [root addSubview:open]; [root addSubview:save]; [root addSubview:info];
     [root addSubview:label(@"TRACKS",NSMakeRect(20,85,200,20),11)];
-    [root addSubview:label(@"WAVEFORM PREVIEW",NSMakeRect(250,85,360,20),11)];
+    [root addSubview:label(@"CLIP GRID · REPEATED SIGNAL PREVIEWS",NSMakeRect(250,85,480,20),11)];
     trackTable = [[MXTrackTable alloc] initWithFrame:NSMakeRect(0,0,208,400)];
     NSTableColumn *name = [[[NSTableColumn alloc] initWithIdentifier:@"name"] autorelease];
     [name setTitle:@"Track"]; [name setWidth:122]; [name setEditable:NO]; [trackTable addTableColumn:name];
@@ -369,10 +395,19 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
     timelineScroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
     [timelineScroll setHasVerticalScroller:YES]; [timelineScroll setHasHorizontalScroller:YES];
     [timelineScroll setDocumentView:timeline];
+    graphics = [[MXStudioGraphicsView alloc] initWithFrame:NSZeroRect];
+    [graphics setProject:project selectedTrack:0];
+    [[timelineScroll contentView] setPostsBoundsChangedNotifications:YES];
+    [timeline setPostsFrameChangedNotifications:YES];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(timelineBoundsChanged:)
+        name:NSViewBoundsDidChangeNotification object:[timelineScroll contentView]];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(timelineBoundsChanged:)
+        name:NSViewFrameDidChangeNotification object:timeline];
     mixerScroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
     [mixerScroll setHasHorizontalScroller:YES]; [mixerScroll setHasVerticalScroller:NO];
     status = label(@"Ready",NSMakeRect(20,690,1060,22),11);
-    [root addSubview:trackScroll]; [root addSubview:timelineScroll]; [root addSubview:mixerScroll]; [root addSubview:status];
+    [root addSubview:trackScroll]; [root addSubview:timelineScroll]; [root addSubview:graphics];
+    [root addSubview:mixerScroll]; [root addSubview:status];
     [self buildMixer]; [self layoutContent];
     mainMenu = [[NSMenu alloc] initWithTitle:@"Main"];
     NSMenu *application = [[[NSMenu alloc] initWithTitle:@"Maclinx Studio"] autorelease];
@@ -407,15 +442,25 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
 - (void)layoutContent
 {
     NSSize size = [root bounds].size;
-    CGFloat top = 110, bottom = 225, width = fmax(320,size.width-270), height = fmax(180,size.height-top-bottom);
+    CGFloat top = 110, bottom = 425, width = fmax(320,size.width-270), height = fmax(180,size.height-top-bottom);
     [trackScroll setFrame:NSMakeRect(20,top,210,height)];
     [timelineScroll setFrame:NSMakeRect(250,top,width,height)];
     [timeline setViewportSize:[timelineScroll contentSize]];
+    [graphics setFrame:NSMakeRect(20,size.height-405,size.width-40,176)];
+    [self timelineBoundsChanged:nil];
     [mixerScroll setFrame:NSMakeRect(20,size.height-207,size.width-40,170)];
     [status setFrame:NSMakeRect(20,size.height-28,size.width-40,20)];
     [mixerDocument setFrameSize:NSMakeSize(fmax(size.width-40,[[project tracks] count]*138),150)];
 }
 - (void)windowDidResize:(NSNotification *)note { (void)note; ++resizeEvents; [self layoutContent]; }
+- (void)windowDidChangeBackingProperties:(NSNotification *)note
+{ (void)note; [graphics updateBacking]; [timeline setNeedsDisplay:YES]; }
+- (void)timelineBoundsChanged:(NSNotification *)notification
+{
+    (void)notification;
+    [graphics setTimelineViewport:[[timelineScroll contentView] documentVisibleRect]
+                    documentSize:[timeline bounds].size];
+}
 - (void)buildMixer
 {
     [gains removeAllObjects]; [pans removeAllObjects]; [values removeAllObjects];
@@ -463,9 +508,11 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
         [[values objectAtIndex:index] setStringValue:[NSString stringWithFormat:@"%.2f gain\n%+.2f pan",gain,pan]];
     }
     [timeline setSelectedTrack:[trackTable selectedRow]]; [timeline setNeedsDisplay:YES];
+    [graphics setProject:project selectedTrack:[trackTable selectedRow]];
     [window setDocumentEdited:dirty];
-    [status setStringValue:[NSString stringWithFormat:@"%lu tracks  ·  %.1f s project  ·  %.0f Hz  ·  %@  ·  Signal preview only",
-        (unsigned long)[tracks count],[project duration],[project sampleRate],dirty ? @"Unsaved changes" : @"Ready"]];
+    [status setStringValue:[NSString stringWithFormat:@"%lu tracks  ·  %lu synthetic tiles  ·  %.1f s project  ·  %.0f Hz  ·  %@  ·  Preview only",
+        (unsigned long)[tracks count],(unsigned long)[timeline totalClipCount],
+        [project duration],[project sampleRate],dirty ? @"Unsaved changes" : @"Ready"]];
     if (inspectorText) [inspectorText setStringValue:[NSString stringWithFormat:
         @"Maclinx Studio Reference Workload\n\n%lu synthetic tracks\nDuration: %.1f seconds\nSample rate: %.0f Hz\n\nAdjust gain and pan, inspect the preview, and save a .mxstudio project.",
         (unsigned long)[tracks count],[project duration],[project sampleRate]]];
@@ -623,14 +670,54 @@ static void menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key, 
         [window setContentSize:NSMakeSize(1180,770)]; [window displayIfNeeded];
         smoke_check(resizeEvents > beforeResize && NSWidth([timelineScroll frame]) > previousWidth,
                     "window_resize_updates_layout");
+        smoke_check([timeline totalClipCount]>=4096 && NSWidth([timeline bounds])>10000,
+                    "graphics_large_timeline");
+        NSUInteger beforeScroll=[graphics viewportUpdateCount];
+        NSClipView *clip=[timelineScroll contentView];
+        [clip scrollToPoint:NSMakePoint(NSWidth([timeline bounds])/2,0)];
+        [timelineScroll reflectScrolledClipView:clip]; [window displayIfNeeded];
+        NSRect visible=[clip documentVisibleRect], overview=[graphics timelineViewport];
+        smoke_check([graphics viewportUpdateCount]>beforeScroll && NSMinX(visible)>1000 &&
+            fabs(NSMinX(visible)-NSMinX(overview))<1e-6 && fabs(NSWidth(visible)-NSWidth(overview))<1e-6,
+            "graphics_scroll_synchronizes_overview");
         unsigned beforeDrawing = [timeline drawCount];
-        NSBitmapImageRep *bitmap = [timeline bitmapImageRepForCachingDisplayInRect:[timeline bounds]];
-        if (bitmap) [timeline cacheDisplayInRect:[timeline bounds] toBitmapImageRep:bitmap];
+        // Cache only the viewport: the large document is deliberately not one huge bitmap.
+        NSBitmapImageRep *bitmap = [timeline bitmapImageRepForCachingDisplayInRect:visible];
+        if (bitmap) [timeline cacheDisplayInRect:visible toBitmapImageRep:bitmap];
         NSColor *painted = bitmap && [bitmap pixelsWide] > 1 && [bitmap pixelsHigh] > 1 ?
             [bitmap colorAtX:1 y:1] : nil;
         smoke_check(bitmap != nil && [bitmap pixelsWide] > 0 && [bitmap pixelsHigh] > 0 &&
             [timeline drawCount] > beforeDrawing && [timeline validWaveforms] &&
             painted != nil && [painted alphaComponent] > 0.99, "waveform_cached_drawing");
+        smoke_check([timeline visibleClipCount]>0 && [timeline visibleClipCount]<[timeline totalClipCount],
+                    "graphics_visible_range_culling");
+        [trackTable selectRowIndexes:[NSIndexSet indexSetWithIndex:1] byExtendingSelection:NO];
+        smoke_check([graphics selectedTrack]==1 && [timeline selectedTrack]==1 && [graphics analysisValid],
+                    "graphics_selection_synchronizes_views");
+        [trackTable selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+        NSUInteger graphicsBefore=[graphics drawCount];
+        NSBitmapImageRep *scope=[graphics bitmapImageRepForCachingDisplayInRect:[graphics bounds]];
+        if (scope) [graphics cacheDisplayInRect:[graphics bounds] toBitmapImageRep:scope];
+        smoke_check(scope!=nil && [graphics drawCount]>graphicsBefore && [graphics overviewElementCount]>=4096 &&
+            [graphics analysisValid],"graphics_thousands_of_overview_tiles_drawn");
+        [graphics updateBacking];
+        smoke_check([graphics layerTreeReady],"graphics_layer_model_prepared");
+        NSRect logical=NSMakeRect(2,3,100,50), backing=[graphics convertRectToBacking:logical];
+        NSRect roundtrip=[graphics convertRectFromBacking:backing];
+        CGFloat backingScale=[window backingScaleFactor];
+        smoke_check(isfinite(backingScale) && backingScale>0 &&
+            isfinite(NSWidth(backing)) && NSWidth(backing)>0 &&
+            fabs(NSMinX(roundtrip)-NSMinX(logical))<1e-6 && fabs(NSMinY(roundtrip)-NSMinY(logical))<1e-6 &&
+            fabs(NSWidth(roundtrip)-NSWidth(logical))<1e-6 && fabs(NSHeight(roundtrip)-NSHeight(logical))<1e-6,
+            "graphics_backing_coordinate_roundtrip");
+        NSMutableDictionary *observation=[NSMutableDictionary dictionaryWithDictionary:[graphics observations]];
+        [observation setObject:@([timeline totalClipCount]) forKey:@"timeline_clip_count"];
+        [observation setObject:@([timeline visibleClipCount]) forKey:@"timeline_clips_last_draw"];
+        NSData *json=[NSJSONSerialization dataWithJSONObject:observation options:0 error:NULL];
+        smoke_check(json!=nil,"graphics_observations_serializable");
+        if (json) {
+            fputs("MACLINX_GRAPHICS ",stdout); fwrite([json bytes],1,[json length],stdout); fputc('\n',stdout);
+        }
         [self showProjectInfo:self]; smoke_check([inspector isVisible], "inspector_panel_visible"); [inspector orderOut:self];
         NSOpenPanel *open = [NSOpenPanel openPanel]; [open setCanChooseFiles:YES]; [open setCanChooseDirectories:NO];
         NSSavePanel *save = [NSSavePanel savePanel]; [save setAllowedFileTypes:@[@"mxstudio"]];

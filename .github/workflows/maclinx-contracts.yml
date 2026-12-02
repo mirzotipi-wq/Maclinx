@@ -39,7 +39,12 @@ jobs:
       - name: Execute host contracts and diagnostic regressions
         run: ctest --test-dir "$RUNNER_TEMP/contracts" --output-on-failure --output-junit "$RUNNER_TEMP/contracts/results.xml"
       - name: Build and inspect original Mach-O fixtures
-        run: python3 tools/compatibility/build_macho_fixtures.py --output-dir "$RUNNER_TEMP/macho" > "$RUNNER_TEMP/macho-report.json"
+        run: |
+          python3 tools/compatibility/build_macho_fixtures.py --output-dir "$RUNNER_TEMP/macho" > "$RUNNER_TEMP/macho-report.json" || {
+            result=$?
+            cat "$RUNNER_TEMP/macho-report.json"
+            exit "$result"
+          }
       - name: Validate and rank the capability inventory
         run: python3 tools/compatibility/compat.py --output "$RUNNER_TEMP/inventory.json" inventory --rank
       - name: Collect reproducible evidence

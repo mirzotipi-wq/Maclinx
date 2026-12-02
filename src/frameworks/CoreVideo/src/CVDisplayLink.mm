@@ -1,6 +1,6 @@
 #include <CoreVideo/CVDisplayLink.h>
 #include <CoreFoundation/CFRuntime.h>
-#include <CoreGraphics/CGWindow.h>
+#include <CoreGraphics/CGWindowPrivate.h>
 #include <CoreGraphics/CGDirectDisplay.h>
 #include <Block.h>
 #include <mach/mach_time.h>
@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <cmath>
 #import <AppKit/NSApplication.h>
 #import <AppKit/NSWindow.h>
 #import <AppKit/NSScreen.h>
@@ -98,8 +99,10 @@ static double refreshRateOf(CGDirectDisplayID display)
 			CGDisplayModeRelease(mode);
 		}
 	}
-	// Displays that do not report a rate are treated as the common 60 Hz.
-	return rate >= 1.0 ? rate : kDefaultRefreshRate;
+	// Preserve the software fallback for displays without a usable rate. The
+	// bound also keeps the nominal CVTime scale representable as int32_t.
+	return std::isfinite(rate) && rate >= 1.0 && rate <= double(INT32_MAX) / 1000.0
+		? rate : kDefaultRefreshRate;
 }
 
 static LinkState* stateCreate()
@@ -107,8 +110,17 @@ static LinkState* stateCreate()
 	LinkState* state = (LinkState*) calloc(1, sizeof(LinkState));
 	if (!state)
 		return NULL;
-	pthread_mutex_init(&state->lock, NULL);
-	pthread_cond_init(&state->cond, NULL);
+	if (pthread_mutex_init(&state->lock, NULL) != 0)
+	{
+		free(state);
+		return NULL;
+	}
+	if (pthread_cond_init(&state->cond, NULL) != 0)
+	{
+		pthread_mutex_destroy(&state->lock);
+		free(state);
+		return NULL;
+	}
 	state->refs = 1;
 	return state;
 }
@@ -218,7 +230,7 @@ static void* linkThread(void* arg)
 
 		CVTimeStamp inNow, inOutputTime;
 		fillTimeStamp(&inNow, now, period, 1.0);
-		// The frame being prepared is shown at the next refresh.
+		// This is the next software timer deadline, not observed presentation.
 		fillTimeStamp(&inOutputTime, deadline + period, period, 1.0);
 		CVOptionFlags flagsOut = 0;
 		@autoreleasepool
@@ -243,11 +255,12 @@ static void* linkThread(void* arg)
 
 // Stops the link's thread. Unless this is the link's own thread inside a
 // callback, waits for a callback in progress to return, so that none runs
-// after this returns.
-static void stopLink(LinkState* state)
+// after this returns unless another caller restarts the link.
+static CVReturn stopLink(LinkState* state)
 {
 	pthread_mutex_lock(&state->lock);
-	if (state->running)
+	const bool wasRunning = state->running;
+	if (wasRunning)
 	{
 		state->running = false;
 		state->generation++;
@@ -258,6 +271,7 @@ static void stopLink(LinkState* state)
 	state->lastCallback = 0;
 	state->measuredPeriodTicks = 0;
 	pthread_mutex_unlock(&state->lock);
+	return wasRunning ? kCVReturnSuccess : kCVReturnDisplayLinkNotRunning;
 }
 
 static void linkFinalize(CFTypeRef cf)
@@ -277,8 +291,11 @@ static void linkFinalize(CFTypeRef cf)
 static CFStringRef linkCopyDescription(CFTypeRef cf)
 {
 	CVDisplayLinkRef link = (CVDisplayLinkRef) cf;
+	pthread_mutex_lock(&link->state->lock);
+	CGDirectDisplayID display = link->currentDisplay;
+	pthread_mutex_unlock(&link->state->lock);
 	return CFStringCreateWithFormat(kCFAllocatorDefault, NULL, CFSTR("<CVDisplayLink %p [display %u]>"),
-		cf, (unsigned) link->currentDisplay);
+		cf, (unsigned) display);
 }
 
 static CFTypeID g_linkTypeID = _kCFRuntimeNotATypeID;
@@ -309,11 +326,14 @@ static bool isValidLink(CVDisplayLinkRef link)
 	return link && CFGetTypeID(link) == CVDisplayLinkGetTypeID();
 }
 
-static void setPeriod(CVDisplayLinkRef link)
+static void setDisplayAndPeriod(CVDisplayLinkRef link, CGDirectDisplayID display)
 {
-	double rate = refreshRateOf(link->currentDisplay);
+	// Display queries may enter other frameworks. Publish their result and the
+	// matching display ID together only after those calls have returned.
+	double rate = refreshRateOf(display);
 	uint64_t ticks = nanosToTicks((uint64_t) (1e9 / rate));
 	pthread_mutex_lock(&link->state->lock);
+	link->currentDisplay = display;
 	link->state->periodTicks = ticks ? ticks : 1;
 	pthread_cond_broadcast(&link->state->cond);
 	pthread_mutex_unlock(&link->state->lock);
@@ -338,9 +358,8 @@ static CVReturn createLink(const CGDirectDisplayID* displays, CFIndex count, CVD
 	if (count > 0)
 		memcpy(link->displays, displays, sizeof(CGDirectDisplayID) * count);
 	link->displayCount = count;
-	link->currentDisplay = count > 0 ? displays[0] : kCGNullDirectDisplay;
 	link->state->link = link;
-	setPeriod(link);
+	setDisplayAndPeriod(link, count > 0 ? displays[0] : kCGNullDirectDisplay);
 
 	*displayLinkOut = link;
 	return kCVReturnSuccess;
@@ -354,7 +373,7 @@ CVReturn CVDisplayLinkCreateWithCGDisplays(
 	if (!displayLinkOut)
 		return kCVReturnInvalidArgument;
 	*displayLinkOut = NULL;
-	if (!displayArray || count <= 0)
+	if (!displayArray || count <= 0 || (uint64_t) count > SIZE_MAX / sizeof(CGDirectDisplayID))
 		return kCVReturnInvalidArgument;
 	for (CFIndex i = 0; i < count; i++)
 	{
@@ -451,14 +470,13 @@ CVReturn CVDisplayLinkSetCurrentCGDisplay(CVDisplayLinkRef CV_NONNULL displayLin
 			return kCVReturnInvalidDisplay;
 	}
 
-	displayLink->currentDisplay = displayID;
-	setPeriod(displayLink);
+	setDisplayAndPeriod(displayLink, displayID);
 	return kCVReturnSuccess;
 }
 
 CVReturn CVDisplayLinkSetCurrentCGDisplayFromOpenGLContext(CVDisplayLinkRef displayLink, CGLContextObj cglContext, CGLPixelFormatObj cglPixelFormat)
 {
-	if (!isValidLink(displayLink) || !cglContext)
+	if (!isValidLink(displayLink) || !cglContext || !cglPixelFormat)
 		return kCVReturnInvalidArgument;
 
 	NSArray *windowArray = [[NSClassFromString(@"NSApplication") sharedApplication] windows];
@@ -474,8 +492,7 @@ CVReturn CVDisplayLinkSetCurrentCGDisplayFromOpenGLContext(CVDisplayLinkRef disp
 			CGDirectDisplayID displayID = [window.screen cgDirectDisplayID];
 			if (displayID == kCGNullDirectDisplay)
 				return kCVReturnInvalidDisplay;
-			displayLink->currentDisplay = displayID;
-			setPeriod(displayLink);
+			setDisplayAndPeriod(displayLink, displayID);
 			return kCVReturnSuccess;
 		}
 	}
@@ -487,7 +504,10 @@ CGDirectDisplayID CVDisplayLinkGetCurrentCGDisplay(CVDisplayLinkRef CV_NONNULL d
 {
 	if (!isValidLink(displayLink))
 		return kCGNullDirectDisplay;
-	return displayLink->currentDisplay;
+	pthread_mutex_lock(&displayLink->state->lock);
+	CGDirectDisplayID display = displayLink->currentDisplay;
+	pthread_mutex_unlock(&displayLink->state->lock);
+	return display;
 }
 
 CVReturn CVDisplayLinkSetOutputCallback(CVDisplayLinkRef displayLink, CVDisplayLinkOutputCallback callback, void *userInfo)
@@ -513,6 +533,8 @@ CVReturn CVDisplayLinkSetOutputHandler(CVDisplayLinkRef displayLink, CVDisplayLi
 		return kCVReturnInvalidArgument;
 
 	CVDisplayLinkOutputHandler copy = Block_copy(handler);
+	if (!copy)
+		return kCVReturnAllocationFailed;
 	LinkState* state = displayLink->state;
 	pthread_mutex_lock(&state->lock);
 	CVDisplayLinkOutputHandler old = state->handler;
@@ -535,7 +557,12 @@ CVReturn CVDisplayLinkStart(CVDisplayLinkRef displayLink)
 	if (state->running)
 	{
 		pthread_mutex_unlock(&state->lock);
-		return kCVReturnSuccess;
+		return kCVReturnDisplayLinkAlreadyRunning;
+	}
+	if (!state->callback && !state->handler)
+	{
+		pthread_mutex_unlock(&state->lock);
+		return kCVReturnDisplayLinkCallbacksNotSet;
 	}
 
 	ThreadStart* start = (ThreadStart*) malloc(sizeof(ThreadStart));
@@ -549,8 +576,19 @@ CVReturn CVDisplayLinkStart(CVDisplayLinkRef displayLink)
 	start->generation = state->generation;
 
 	pthread_attr_t attr;
-	pthread_attr_init(&attr);
-	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+	if (pthread_attr_init(&attr) != 0)
+	{
+		free(start);
+		pthread_mutex_unlock(&state->lock);
+		return kCVReturnError;
+	}
+	if (pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED) != 0)
+	{
+		pthread_attr_destroy(&attr);
+		free(start);
+		pthread_mutex_unlock(&state->lock);
+		return kCVReturnError;
+	}
 	stateRetain(state);
 	pthread_t thread;
 	int err = pthread_create(&thread, &attr, linkThread, start);
@@ -571,8 +609,7 @@ CVReturn CVDisplayLinkStop(CVDisplayLinkRef displayLink)
 {
 	if (!isValidLink(displayLink))
 		return kCVReturnInvalidArgument;
-	stopLink(displayLink->state);
-	return kCVReturnSuccess;
+	return stopLink(displayLink->state);
 }
 
 // Pauses or resumes callback delivery of a running link. It leaves the running
@@ -610,7 +647,7 @@ CVTime CVDisplayLinkGetNominalOutputVideoRefreshPeriod(CVDisplayLinkRef CV_NONNU
 
 	// Expressed in thousandths of a refresh so that rates such as 59.94 Hz
 	// stay exact.
-	double rate = refreshRateOf(displayLink->currentDisplay);
+	double rate = refreshRateOf(CVDisplayLinkGetCurrentCGDisplay(displayLink));
 	time.timeValue = 1000;
 	time.timeScale = (int32_t) (rate * 1000.0 + 0.5);
 	time.flags = 0;
@@ -622,8 +659,8 @@ CVTime CVDisplayLinkGetOutputVideoLatency(CVDisplayLinkRef displayLink)
 	CVTime time = { 0, 0, kCVTimeIsIndefinite };
 	if (!isValidLink(displayLink))
 		return time;
-	time.timeScale = kVideoTimeScale;
-	time.flags = 0;
+	// The software timer has no provider for the device's built-in latency.
+	// Preserve the documented indefinite result instead of claiming zero.
 	return time;
 }
 

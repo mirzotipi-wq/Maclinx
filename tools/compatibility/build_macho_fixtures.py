@@ -23,7 +23,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/maclinx/runtime/fixtures"
 TARGET = "x86_64-apple-macosx10.13"
-TOOL_NAMES = {"clang": ("clang-19", "clang"), "linker": ("ld64.lld",),
+TOOL_NAMES = {"clang": ("clang-19", "clang"), "linker": ("ld64.lld", "ld64.lld-19", "ld64.lld-18"),
               "readobj": ("llvm-readobj", "llvm-readobj-19"), "nm": ("llvm-nm", "llvm-nm-19")}
 _SPEC = importlib.util.spec_from_file_location("maclinx_macho", Path(__file__).parent / "diagnostics/macho.py")
 macho = importlib.util.module_from_spec(_SPEC)

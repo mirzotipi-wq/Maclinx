@@ -748,87 +748,107 @@
       "id": "WP071",
       "wave": 8,
       "title": "Display-link documented lifecycle errors",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "Named display-link lifecycle errors and synchronized display/period publication; strict C/C++ compile and current-source link."
     },
     {
       "id": "WP072",
       "wave": 8,
       "title": "Display-link callback/state regression",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "Original callback/state/lifetime probe links; no guest callback assertion executed."
     },
     {
       "id": "WP073",
       "wave": 8,
       "title": "CPU bitmap/waveform workload",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "Original waveform/preview and CPU layout helper tests pass; real AppKit bitmap workload compiles/links only."
     },
     {
       "id": "WP074",
       "wave": 8,
       "title": "Layer/scrolling/control workload",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-rendering-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "4096-tile timeline, synchronized overview and hosted 67-layer model; continuous animation and presentation remain unvalidated."
     },
     {
       "id": "WP075",
       "wave": 8,
       "title": "CoreVideo buffer ownership contract",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "Actual checked layout helper passes 80841 assertions normally and with ASan/UBSan; planar ownership API probe links."
     },
     {
       "id": "WP076",
       "wave": 8,
       "title": "CoreMedia image matching contract",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "Common-key/stride matching, deep extensions and geometry repaired; current-source media probe links, runtime pending."
     },
     {
       "id": "WP077",
       "wave": 8,
       "title": "GPU backend availability reporting",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-observation",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "Read-only display/DRM/tool observation tested; no GPU call or display connection attempted."
     },
     {
       "id": "WP078",
       "wave": 8,
       "title": "High-DPI/display probe coverage",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-display-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "Actual backing-coordinate/scale and layer model smoke checks compile/link; no high-DPI display tested."
     },
     {
       "id": "WP079",
       "wave": 8,
       "title": "Graphics regression integration",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-links-scoped",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "27 integrated CTest entries including151 Python tests pass; scoped executable links succeed, full graphics framework dependencies remain blocked."
     },
     {
       "id": "WP080",
       "wave": 8,
       "title": "Graphics correctness and performance limits",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "reviewed-with-explicit-limits",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_08.md"
+      ],
+      "outcome": "Peer geometry/latency/attachment regressions corrected; no rendering, timing or performance qualification."
     },
     {
       "id": "WP081",
       "wave": 9,
       "title": "Accelerate umbrella and C++ ABI",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -836,7 +856,7 @@
       "id": "WP082",
       "wave": 9,
       "title": "Window function contracts",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -844,7 +864,7 @@
       "id": "WP083",
       "wave": 9,
       "title": "Complex FFT forward and inverse",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -852,7 +872,7 @@
       "id": "WP084",
       "wave": 9,
       "title": "Independent DFT and stride oracles",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -860,7 +880,7 @@
       "id": "WP085",
       "wave": 9,
       "title": "Vector arithmetic/conversion edge cases",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -868,7 +888,7 @@
       "id": "WP086",
       "wave": 9,
       "title": "vForce/BLAS/LAPACK ABI backlog",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -876,7 +896,7 @@
       "id": "WP087",
       "wave": 9,
       "title": "CoreMedia rational timing contracts",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -884,7 +904,7 @@
       "id": "WP088",
       "wave": 9,
       "title": "AVFoundation PCM extraction contracts",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -892,7 +912,7 @@
       "id": "WP089",
       "wave": 9,
       "title": "Numerical sanitizers and integration",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -900,7 +920,7 @@
       "id": "WP090",
       "wave": 9,
       "title": "DSP/media evidence and next priorities",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },

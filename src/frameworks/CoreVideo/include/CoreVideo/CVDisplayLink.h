@@ -1,10 +1,10 @@
 #ifndef CVDISPLAYLINK_H
 #define CVDISPLAYLINK_H
 
-#include <ApplicationServices/ApplicationServices.h>
+#include <CoreGraphics/CGDirectDisplay.h>
 #include <CoreVideo/CVReturn.h>
 #include <CoreVideo/CVBase.h>
-#include <OpenGL/OpenGL.h>
+#include <OpenGL/CGLTypes.h>
 
 typedef struct CV_BRIDGED_TYPE(id) __CVDisplayLink *CVDisplayLinkRef;
 
@@ -59,7 +59,9 @@ CV_EXPORT CGDirectDisplayID CVDisplayLinkGetCurrentCGDisplay( CVDisplayLinkRef C
 
 CV_EXPORT CVReturn CVDisplayLinkSetOutputCallback( CVDisplayLinkRef CV_NONNULL displayLink, CVDisplayLinkOutputCallback CV_NULLABLE callback, void * CV_NULLABLE userInfo ) AVAILABLE_MAC_OS_X_VERSION_10_4_AND_LATER;
 
+#if __BLOCKS__
 CV_EXPORT CVReturn CVDisplayLinkSetOutputHandler( CVDisplayLinkRef CV_NONNULL displayLink, CVDisplayLinkOutputHandler CV_NONNULL handler );
+#endif
 
 CV_EXPORT CVReturn CVDisplayLinkStart( CVDisplayLinkRef CV_NONNULL displayLink ) AVAILABLE_MAC_OS_X_VERSION_10_4_AND_LATER;
 

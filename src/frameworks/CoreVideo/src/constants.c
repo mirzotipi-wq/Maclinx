@@ -1,6 +1,9 @@
 #include <CoreFoundation/CoreFoundation.h>
 
 const CFStringRef kCVImageBufferPixelAspectRatioKey = CFSTR("CVPixelAspectRatio");
+const CFStringRef kCVImageBufferFieldCountKey = CFSTR("CVFieldCount");
+const CFStringRef kCVImageBufferFieldDetailKey = CFSTR("CVFieldDetail");
+const CFStringRef kCVImageBufferICCProfileKey = CFSTR("CVImageBufferICCProfile");
 const CFStringRef kCVImageBufferGammaLevelKey = CFSTR("CVImageBufferGammaLevel");
 const CFStringRef kCVImageBufferYCbCrMatrixKey = CFSTR("CVImageBufferYCbCrMatrix");
 const CFStringRef kCVImageBufferColorPrimariesKey = CFSTR("CVImageBufferColorPrimaries");

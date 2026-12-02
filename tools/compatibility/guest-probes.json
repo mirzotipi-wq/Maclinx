@@ -76,12 +76,16 @@
       "sources": [
         "tests/maclinx/appkit/StudioApp.m",
         "tests/maclinx/appkit/StudioProject.m",
-        "tests/maclinx/appkit/StudioWaveform.c"
+        "tests/maclinx/appkit/StudioWaveform.c",
+        "tests/maclinx/appkit/StudioGraphics.c",
+        "tests/maclinx/appkit/StudioGraphicsView.m"
       ],
       "frameworks": [
         "Foundation",
         "CoreFoundation",
-        "AppKit"
+        "AppKit",
+        "QuartzCore",
+        "CoreGraphics"
       ],
       "libraries": [
         "objc"
@@ -208,6 +212,96 @@
         "c++"
       ],
       "success_marker": "PASS coremidi.contracts checks="
+    },
+    "displaylink-contracts": {
+      "sources": [
+        "tests/maclinx/graphics/displaylink_contracts.cpp"
+      ],
+      "frameworks": [
+        "CoreVideo",
+        "CoreGraphics",
+        "CoreFoundation"
+      ],
+      "libraries": [
+        "c++"
+      ],
+      "success_marker": "PASS displaylink-contracts checks=",
+      "blocked_exit_code": 77,
+      "blocked_marker": "BLOCKED displaylink-contracts no-active-display"
+    },
+    "pixelmedia-contracts": {
+      "sources": [
+        "tests/maclinx/graphics/pixelmedia_contracts.c"
+      ],
+      "frameworks": [
+        "CoreMedia",
+        "CoreVideo",
+        "CoreFoundation"
+      ],
+      "success_marker": "PASS pixelmedia-contracts checks="
+    },
+    "displaylink-current-source": {
+      "sources": [
+        "tests/maclinx/graphics/displaylink_contracts.cpp",
+        "src/frameworks/CoreVideo/src/CVDisplayLink.mm"
+      ],
+      "frameworks": [
+        "CoreVideo",
+        "CoreGraphics",
+        "CoreFoundation",
+        "Foundation"
+      ],
+      "libraries": [
+        "c++",
+        "objc"
+      ],
+      "success_marker": "PASS displaylink-contracts checks=",
+      "blocked_exit_code": 77,
+      "blocked_marker": "BLOCKED displaylink-contracts no-active-display",
+      "system_include_dirs": [
+        "src/external/cocotron/CoreGraphics/include"
+      ]
+    },
+    "pixelmedia-current-source": {
+      "sources": [
+        "tests/maclinx/graphics/pixelmedia_contracts.c",
+        "src/frameworks/CoreVideo/src/CVPixelBuffer.c",
+        "src/frameworks/CoreVideo/src/constants.c",
+        "src/frameworks/CoreMedia/src/CoreMedia.c",
+        "src/frameworks/CoreMedia/src/CMTime.c",
+        "src/frameworks/CoreMedia/src/CMTimeRange.c",
+        "src/frameworks/CoreMedia/src/CMTimeMapping.c",
+        "src/frameworks/CoreMedia/src/CMSampleBuffer.c",
+        "src/frameworks/CoreMedia/src/CMCore.c",
+        "src/frameworks/CoreMedia/src/CMAttachment.c",
+        "src/frameworks/CoreVideo/src/CVOpenGLTextureCache.c",
+        "src/frameworks/CoreVideo/src/CVOpenGLESTextureCache.c"
+      ],
+      "frameworks": [
+        "CoreMedia",
+        "CoreVideo",
+        "CoreFoundation",
+        "Foundation",
+        "IOSurface",
+        "CoreGraphics",
+        "OpenGL"
+      ],
+      "success_marker": "PASS pixelmedia-contracts checks=",
+      "include_dirs": [
+        "src/include",
+        "src/frameworks/OpenGLES/include"
+      ],
+      "link_flags": [
+        "-dead_strip"
+      ],
+      "source_cflags": {
+        "src/frameworks/CoreVideo/src/CVOpenGLTextureCache.c": [
+          "-Wno-error=unused-parameter"
+        ],
+        "src/frameworks/CoreVideo/src/CVOpenGLESTextureCache.c": [
+          "-Wno-error=unused-parameter"
+        ]
+      }
     }
   }
 }

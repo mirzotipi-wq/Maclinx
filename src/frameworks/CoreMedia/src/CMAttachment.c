@@ -20,8 +20,9 @@
 /*
  * The CMAttachment functions: key, value and propagation mode attachments on CF objects.
  *
- * A CVBuffer is a bearer too, and on one each function is documented to be equivalent to the
- * CVBuffer attachment function, so they delegate to CoreVideo (AGENTS section 2). CMSampleBuffer and
+ * A CVBuffer is a bearer too, so its attachment state comes from the public CoreVideo functions
+ * (AGENTS section 2). The CM dictionary-copy API preserves its own documented empty result and
+ * allocator while copying the CVBufferGetAttachments view. CMSampleBuffer and
  * CMBlockBuffer keep their attachments in a CMAttachmentStore. The documentation says the functions
  * fail on any other object. They return no status, so on one the setters and removers do nothing and
  * the getters return NULL.
@@ -106,7 +107,7 @@ void CMSetAttachment(CMAttachmentBearerRef target, CFStringRef key, CFTypeRef va
 	if (target == NULL || key == NULL || value == NULL || !modeIsValid(attachmentMode))
 		return;
 	if (isCVBuffer(target)) {
-		CVBufferSetAttachment((CVBufferRef)target, key, value, attachmentMode);
+		CVBufferSetAttachment((CVBufferRef)target, key, value, (CVAttachmentMode)attachmentMode);
 		return;
 	}
 	CMAttachmentStore *store = CMCoreGetAttachmentStore(target);
@@ -128,10 +129,10 @@ CFTypeRef CMGetAttachment(CMAttachmentBearerRef target, CFStringRef key, CMAttac
 	// CVBuffer. The Core Foundation memory management rules give a Get function a result the caller does
 	// not own, and the function is named Get, so the code follows that and matches CVBufferGetAttachment.
 	if (isCVBuffer(target)) {
-		CMAttachmentMode mode = kCMAttachmentMode_ShouldNotPropagate;
+		CVAttachmentMode mode = kCVAttachmentMode_ShouldNotPropagate;
 		CFTypeRef value = CVBufferGetAttachment((CVBufferRef)target, key, &mode);
 		if (value != NULL && attachmentModeOut != NULL)
-			*attachmentModeOut = mode;
+			*attachmentModeOut = (CMAttachmentMode)mode;
 		return value;
 	}
 	CMAttachmentStore *store = CMCoreGetAttachmentStore(target);
@@ -202,8 +203,16 @@ CFDictionaryRef CMCopyDictionaryOfAttachments(CFAllocatorRef allocator, CMAttach
 {
 	if (target == NULL || !modeIsValid(attachmentMode))
 		return NULL;
-	if (isCVBuffer(target))
-		return CVBufferCopyAttachments((CVBufferRef)target, attachmentMode); // ignores the allocator
+	if (isCVBuffer(target)) {
+		// CM's copy contract returns an empty dictionary, unlike CVBufferCopyAttachments.
+		// https://developer.apple.com/documentation/coremedia/cmcopydictionaryofattachments(allocator:target:attachmentmode:)
+		// This public view is borrowed: callers must serialize attachment mutation
+		// around the copy. No atomic snapshot against concurrent CV writers is claimed.
+		CFDictionaryRef view = CVBufferGetAttachments((CVBufferRef)target, (CVAttachmentMode)attachmentMode);
+		return view ? CFDictionaryCreateCopy(allocator, view)
+			: CFDictionaryCreate(allocator, NULL, NULL, 0,
+				&kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	}
 	CMAttachmentStore *store = CMCoreGetAttachmentStore(target);
 	if (store == NULL)
 		return NULL;
@@ -213,7 +222,7 @@ CFDictionaryRef CMCopyDictionaryOfAttachments(CFAllocatorRef allocator, CMAttach
 	// QUIRK: a CMSampleBuffer or CMBlockBuffer that has no dictionary for the mode (nothing was ever attached in
 	// it, or everything was removed with CMRemoveAllAttachments) gives NULL, while one whose attachments of the
 	// mode were removed one by one gives an empty dictionary. Not documented. Evidence: black-box observation on
-	// macOS 26.7.3 (x86_64), tier 2. A CVPixelBuffer always gives a dictionary, which CoreVideo supplies.
+	// macOS 26.7.3 (x86_64), tier 2. CVBuffer uses the separate documented copy path above.
 	// Test: tests/src/coremedia_attachments.c, "no attachments gives NULL on a store".
 	CFDictionaryRef copy = source != NULL ? CFDictionaryCreateCopy(allocator, source) : NULL;
 	pthread_mutex_unlock(&storeLock);
@@ -232,7 +241,7 @@ void CMSetAttachments(CMAttachmentBearerRef target, CFDictionaryRef theAttachmen
 	if (target == NULL || theAttachments == NULL || !modeIsValid(attachmentMode))
 		return;
 	if (isCVBuffer(target)) {
-		CVBufferSetAttachments((CVBufferRef)target, theAttachments, attachmentMode);
+		CVBufferSetAttachments((CVBufferRef)target, theAttachments, (CVAttachmentMode)attachmentMode);
 		return;
 	}
 	// One CMSetAttachment per pair, as documented.

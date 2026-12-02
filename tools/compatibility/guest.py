@@ -68,6 +68,24 @@ def run_stage(report, name, command, directory, timeout=120):
     return stage
 
 
+def classify_guest_result(probe, stage, captured):
+    """A declared missing prerequisite is distinct from failure or a pass."""
+    marker = probe["success_marker"]
+    failed_line = any(line.lstrip().startswith("FAIL ") for line in captured.splitlines())
+    if stage.get("returncode") == 0:
+        if marker not in captured or failed_line:
+            return "failed", "Successful exit without a clean required contract summary"
+        return "passed", None
+    blocked_code = probe.get("blocked_exit_code")
+    blocked_marker = probe.get("blocked_marker")
+    if (type(blocked_code) is int and blocked_code != 0 and blocked_marker
+            and stage.get("returncode") == blocked_code
+            and blocked_marker in (line.strip() for line in captured.splitlines())
+            and marker not in captured and not failed_line):
+        return "blocked", "Probe reported its declared missing prerequisite"
+    return stage["status"], stage.get("reason")
+
+
 def build_probe(name, output, *, clang="clang", linker="ld64.lld",
                 guest_root=Path("/usr/local/libexec/darling"), link=False, run=False,
                 signer="adhoc-sign", launcher="darling", signature_checker="adhoc-sign-check"):
@@ -114,7 +132,8 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
             command += ["-I", str(ROOT / include)]
         for include in probe.get("system_include_dirs", []):
             command += ["-isystem", str(ROOT / include)]
-        command += probe.get("cflags", []) + ["-c", str(path), "-o", str(obj)]
+        command += probe.get("cflags", []) + probe.get("source_cflags", {}).get(source, [])
+        command += ["-c", str(path), "-o", str(obj)]
         if run_stage(report, "compile-" + str(index), command, output)["status"] != "passed":
             return finish()
         objects.append(obj)
@@ -143,6 +162,7 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
         command += ["-l" + library]
     for framework in probe.get("frameworks", []):
         command += ["-framework", framework]
+    command += probe.get("link_flags", [])
     if run_stage(report, "link", command, output)["status"] != "passed":
         return finish()
     artifact = record_artifact(report, binary, "mach-o-executable", 2)
@@ -168,15 +188,15 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
     command = [timeout_tool, "-s", "KILL", "120", darling, "shell",
                "/Volumes/SystemRoot" + str(binary)] + probe.get("arguments", [])
     stage = run_stage(report, "guest-run", command, output, timeout=130)
-    report["guest_execution"] = stage["status"]
-    if stage["status"] == "passed":
+    try:
         captured = (output / "guest-run.log").read_text(encoding="utf-8", errors="replace")
-        marker = probe["success_marker"]
-        if marker not in captured:
-            stage.update(status="failed", reason="Successful exit without the required contract summary")
-            report.update(status="failed", guest_execution="failed")
-        else:
-            report["behavior_validated"] = True
+    except OSError:
+        captured = ""
+    status, reason = classify_guest_result(probe, stage, captured)
+    stage["status"] = status
+    if reason:
+        stage["reason"] = reason
+    report.update(status=status, guest_execution=status, behavior_validated=status == "passed")
     return finish()
 
 
