@@ -448,87 +448,107 @@
       "id": "WP041",
       "wave": 5,
       "title": "Original application lifecycle and windows",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP042",
       "wave": 5,
       "title": "Scrollable tracks and timeline view",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP043",
       "wave": 5,
       "title": "Mixer sliders and controls",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP044",
       "wave": 5,
       "title": "Menu commands and keyboard shortcuts",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP045",
       "wave": 5,
       "title": "Panels, resize and split-view contracts",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP046",
       "wave": 5,
       "title": "Waveform drawing and rendering fixtures",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP047",
       "wave": 5,
       "title": "Document save/open round trip",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP048",
       "wave": 5,
       "title": "Responder and focus probes",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP049",
       "wave": 5,
       "title": "Guest GUI build/run manifest",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP050",
       "wave": 5,
       "title": "Desktop integration evidence and blockers",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_05.md"
+      ],
+      "outcome": "Original Studio GUI/model compile and link against identified public release libraries; signed package verified. Waveform and packaging host tests pass. Guest GUI/model assertions remain blocked."
     },
     {
       "id": "WP051",
       "wave": 6,
       "title": "ASBD format contract audit and tests",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -536,7 +556,7 @@
       "id": "WP052",
       "wave": 6,
       "title": "HAL buffer property consistency",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -544,7 +564,7 @@
       "id": "WP053",
       "wave": 6,
       "title": "Audio timestamp unit correctness",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -552,7 +572,7 @@
       "id": "WP054",
       "wave": 6,
       "title": "Stream failure propagation review",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -560,7 +580,7 @@
       "id": "WP055",
       "wave": 6,
       "title": "Listener lifetime and reentrancy",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -568,7 +588,7 @@
       "id": "WP056",
       "wave": 6,
       "title": "Ring-buffer and realtime data path tests",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -576,7 +596,7 @@
       "id": "WP057",
       "wave": 6,
       "title": "Device/format/backend test registration",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -584,7 +604,7 @@
       "id": "WP058",
       "wave": 6,
       "title": "PCM continuity and callback matrix",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -592,7 +612,7 @@
       "id": "WP059",
       "wave": 6,
       "title": "Virtual-server and hardware prerequisite evidence",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -600,7 +620,7 @@
       "id": "WP060",
       "wave": 6,
       "title": "CoreAudio integration review and measured limits",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },

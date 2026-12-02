@@ -90,6 +90,10 @@ maclinx_instrument(vdsp_contracts)
 maclinx_test(graphics_swap_pacing "${MACLINX_ROOT}/src/frameworks/OpenGL/swap_pacing_test.c")
 maclinx_instrument(graphics_swap_pacing)
 
+maclinx_test(studio_waveform appkit/StudioWaveform.c appkit/test_waveform.c)
+target_link_libraries(studio_waveform PRIVATE m)
+maclinx_instrument(studio_waveform)
+
 add_test(NAME compatibility_python
     COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_*.py" -v)
 set_tests_properties(compatibility_python PROPERTIES TIMEOUT 120 LABELS "linux-host;diagnostics")

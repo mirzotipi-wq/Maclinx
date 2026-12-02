@@ -57,6 +57,39 @@
         "CoreFoundation"
       ],
       "success_marker": "\"probe\":\"corefoundation_contracts\",\"status\":\"PASS\""
+    },
+    "studio-project": {
+      "sources": [
+        "tests/maclinx/appkit/StudioProject.m",
+        "tests/maclinx/appkit/StudioProjectProbe.m"
+      ],
+      "frameworks": [
+        "Foundation",
+        "CoreFoundation"
+      ],
+      "libraries": [
+        "objc"
+      ],
+      "success_marker": "PASS studio-project assertions="
+    },
+    "studio": {
+      "sources": [
+        "tests/maclinx/appkit/StudioApp.m",
+        "tests/maclinx/appkit/StudioProject.m",
+        "tests/maclinx/appkit/StudioWaveform.c"
+      ],
+      "frameworks": [
+        "Foundation",
+        "CoreFoundation",
+        "AppKit"
+      ],
+      "libraries": [
+        "objc"
+      ],
+      "arguments": [
+        "--smoke"
+      ],
+      "success_marker": "PASS studio-app assertions="
     }
   }
 }

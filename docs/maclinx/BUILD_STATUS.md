@@ -1,0 +1,123 @@
+# Build and validation status
+
+This campaign begins at `54f6d47bbcee71b7682c62b6492aa1faf10a6960` on `master`.
+Results are scoped to the commands and execution contexts below. A working
+diagnostic tool or original application helper does not validate a whole framework.
+
+## Reproducible fast Linux lane
+
+Requires a Linux C/C++ compiler, CMake 3.19+, Python 3.10+, and pthreads. LLVM
+Clang/LLD/readobj/nm additionally enable real synthetic Mach-O compilation and
+metadata comparisons. This lane needs no framework submodule checkout.
+
+```sh
+cmake -S tests/maclinx -B /tmp/maclinx-contracts -DCMAKE_BUILD_TYPE=Debug
+cmake --build /tmp/maclinx-contracts --parallel 4
+ctest --test-dir /tmp/maclinx-contracts --output-on-failure
+python3 tools/compatibility/build_macho_fixtures.py --output-dir /tmp/maclinx-macho
+python3 tools/compatibility/compat.py inventory --rank
+```
+
+For the instrumented audio/numerical/graphics subset, configure a separate build
+with `-DMACLINX_SANITIZERS=ON`. Virtual-memory loader tests intentionally retain
+their normal execution environment. In this campaign's ptraced environment,
+LeakSanitizer's leak scan was unavailable; runs used `ASAN_OPTIONS=detect_leaks=0`
+while keeping address/undefined-behavior instrumentation. The CI workflow does
+not disable leak checking.
+
+`.github/workflows/maclinx-contracts.yml` runs these commands on Ubuntu Linux,
+collecting JUnit, CTest logs and Mach-O metadata even on failure. The existing
+full DEB/source workflow remains enabled with its original approval/default-branch
+policy. The fast lane is a separate contract gate, not a replacement full build.
+
+## Native-only top-level build
+
+The campaign provisioned Clang/LLD 19.1.7, CMake 3.31.10 and required Linux
+development libraries locally, without changing system installations. The host
+was Debian 13, x86-64; the isolated contract lane also used GCC 14.2.0.
+
+```sh
+cmake -S . -B /tmp/maclinx-native \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DDARLING_ARCHS=x86_64 -DCOMPONENTS=core -DENABLE_METAL=OFF \
+  -DDARLING_BUILD_MACHO=OFF
+cmake --build /tmp/maclinx-native --target mldr darling adhoc-sign --parallel 4
+```
+
+With host development packages and the required pinned build-tool submodules
+available, **configuration and all three targets completed**. The local package
+extraction used an explicit `CMAKE_PREFIX_PATH` and `LIBXML2_LIBRARY` because it
+was not a system-wide dependency installation.
+
+Two source fixes made this path usable: `.gitmodules` now resolves the same 158
+gitlinks from explicit upstream Darling repository URLs rather than nonexistent
+fork-relative repositories; and native-only configuration no longer demands
+unrelated Darwin framework SDK headers. Full Mach-O configuration retains that
+SDK validation.
+
+## Source SDK and guest probes
+
+The headers are at
+`Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`. Its symlinks
+require the exact referenced source submodules, including the nested
+CoreFoundation `swift-corelibs-foundation` pin. AppKit's Foundation umbrella also
+requires the existing Security public-header dependency. No SDK declarations
+were guessed to suppress missing-header errors.
+
+```sh
+python3 tools/compatibility/preflight.py --help
+python3 tools/compatibility/guest.py --list
+python3 tools/compatibility/guest.py --probe runtime-objc --build-dir /tmp/mx-objc
+python3 tools/compatibility/guest.py --probe runtime-objc --build-dir /tmp/mx-objc \
+  --guest-root /path/to/darling/guest-root --link
+```
+
+The builder checks fresh x86-64 Mach-O outputs, captures full command logs and
+records source/artifact hashes. Its current deployment target is macOS 11.0,
+matching the public release libraries used for link checks. `--run` additionally
+requires signing and an operational guest; a required final assertion summary
+must accompany exit zero. No run is implied by compilation or linking.
+
+## Public-release link fixture
+
+The public Darling release `v0.1.20260608` provided real link libraries when no
+installed guest tree was available. The downloaded `debs_20260608.zip` asset
+has SHA-256
+`27469ef3932da2e91dd7fb34b70e3628a3e54b7af9fb5480051f44af35eca1fd`,
+matching GitHub's published digest. Selected `0.1.20260609~noble` packages were
+extracted privately. The guest root is the extracted `usr/libexec/darling`.
+
+This permits actual framework links. It **does not test the current checkout's
+framework implementations**. The release identity must accompany every such
+link result. See [Wave 04](waves/WAVE_04.md) for the six initial linked probes.
+
+## Remaining execution and full-build blockers
+
+The default installed guest root and launcher are absent. The release launcher
+requires a setuid-root installation. An explicitly bounded experiment combining
+the current locally built native launcher/loader and the older release server
+failed during group-privilege setup and timed out. No contract program reached
+execution; no leftover experiment processes remained. This mixed-version attempt
+is not a current guest-runtime conformance test.
+
+A full `DARLING_BUILD_MACHO=ON` configure was attempted and failed on uninitialized
+source dependencies, including libkqueue, libtrace, libstdcxx, libxpc, copyfile,
+Libinfo, libnotify, syslog, keymgr, libunwind, coretls, removefile, the crypto
+libraries, configd, ICU, libresolv, usertemplate, bsm, zlib, libedit, ncurses and
+vim, followed by unresolved SDK framework header roots. These are source/build
+prerequisite failures, not evidence that their APIs are incorrect. The full
+package build was not completed in this workspace.
+
+No physical audio device, display session or GPU execution was available for
+qualification. Sample settings, calculated callback periods, successful return
+codes and host-generated PCM are kept distinct from captured guest audio and
+measured end-to-end latency.
+
+## Evidence discipline
+
+The wave reports record before/after failures, commands, reviewed corrections,
+source identities and unexecuted tests. `ASSIGNMENTS.json` records completion,
+partial evidence or blockers per work package. The capability inventory retains
+source status separately from scoped validation records. Future contributors
+should add evidence at the next actual stage instead of promoting a compile
+result into a runtime claim.

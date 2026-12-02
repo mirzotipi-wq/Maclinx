@@ -70,7 +70,7 @@ def run_stage(report, name, command, directory, timeout=120):
 
 def build_probe(name, output, *, clang="clang", linker="ld64.lld",
                 guest_root=Path("/usr/local/libexec/darling"), link=False, run=False,
-                signer="adhoc-sign", launcher="darling"):
+                signer="adhoc-sign", launcher="darling", signature_checker="adhoc-sign-check"):
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     probe = manifest["probes"][name]
     output = Path(output).resolve()
@@ -100,9 +100,12 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
         # Only remove this builder's known output name. A previous compiler's
         # artifact must never supply evidence for a failed/no-output invocation.
         obj.unlink(missing_ok=True)
+        is_cxx = path.suffix in (".cc", ".cpp", ".cxx", ".mm")
         command = [compiler, "-target", report["target"], "-isysroot", str(SDK),
                    "-D__DARWIN_ONLY_UNIX_CONFORMANCE=1", "-fblocks", "-Wall", "-Wextra",
-                   "-Werror", "-std=gnu11"]
+                   "-Werror", "-std=c++17" if is_cxx else "-std=gnu11"]
+        if is_cxx:
+            command += ["-stdlib=libc++", "-isystem", str(ROOT / "src/external/libcxx/include")]
         if path.suffix in (".m", ".mm"):
             command += ["-fobjc-exceptions", "-fno-objc-arc"]
         for framework in sorted((SDK / "System/Library/Frameworks").glob("*.framework/Frameworks")):
@@ -144,11 +147,14 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
     if not run:
         return finish()
     signing_tool, darling, timeout_tool = shutil.which(signer), shutil.which(launcher), shutil.which("timeout")
-    if not all((signing_tool, darling, timeout_tool)):
-        report.update(status="blocked", reason="Guest execution requires adhoc-sign, darling and timeout on PATH")
+    checker = shutil.which(signature_checker)
+    if not all((signing_tool, darling, timeout_tool, checker)):
+        report.update(status="blocked", reason="Guest execution requires adhoc-sign, adhoc-sign-check, darling and timeout on PATH")
         report["stages"].append({"stage": "guest-run", "status": "blocked"})
         return finish()
     if run_stage(report, "sign", [signing_tool, str(binary)], output)["status"] != "passed":
+        return finish()
+    if run_stage(report, "verify-signature", [checker, str(binary)], output)["status"] != "passed":
         return finish()
     artifact["pre_sign_sha256"] = artifact["sha256"]
     artifact["sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
@@ -182,6 +188,7 @@ def main(argv=None):
     parser.add_argument("--link", action="store_true")
     parser.add_argument("--run", action="store_true", help="Link, sign and run through an already installed guest")
     parser.add_argument("--signer", default="adhoc-sign")
+    parser.add_argument("--signature-checker", default="adhoc-sign-check")
     parser.add_argument("--launcher", default="darling")
     args = parser.parse_args(argv)
     if args.list:
@@ -191,7 +198,7 @@ def main(argv=None):
         parser.error("--probe and --build-dir are required unless --list is used")
     report = build_probe(args.probe, args.build_dir, clang=args.clang, linker=args.linker,
                          guest_root=args.guest_root, link=args.link, run=args.run,
-                         signer=args.signer, launcher=args.launcher)
+                         signer=args.signer, launcher=args.launcher, signature_checker=args.signature_checker)
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "passed" else 2 if report["status"] == "blocked" else 1
 
