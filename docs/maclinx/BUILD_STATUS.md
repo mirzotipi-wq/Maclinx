@@ -8,15 +8,29 @@ diagnostic tool or original application helper does not validate a whole framewo
 
 Requires a Linux C/C++ compiler, CMake 3.19+, Python 3.10+, and pthreads. LLVM
 Clang/LLD/readobj/nm additionally enable real synthetic Mach-O compilation and
-metadata comparisons. This lane needs no framework submodule checkout.
+metadata comparisons. The loader tests need three pinned interface-header
+submodules (`architecture`, `cctools`, `xnu`); framework implementation submodules
+are not needed for this lane.
 
 ```sh
+git submodule update --init --depth 1 -- src/external/architecture src/external/cctools src/external/xnu
 cmake -S tests/maclinx -B /tmp/maclinx-contracts -DCMAKE_BUILD_TYPE=Debug
 cmake --build /tmp/maclinx-contracts --parallel 4
 ctest --test-dir /tmp/maclinx-contracts --output-on-failure
 python3 tools/compatibility/build_macho_fixtures.py --output-dir /tmp/maclinx-macho
 python3 tools/compatibility/compat.py inventory --rank
 ```
+
+The first published fast-lane run at `ada61c77` exposed a clean-checkout failure:
+`tests/mldr/segment_mapping.c` could not include `mach-o/loader.h`. Initializing
+only the three pinned header dependencies above fixed it in an isolated detached
+checkout. All 74 Ninja build actions and all 25 CTest entries then passed with
+ASan/UBSan enabled (`ASAN_OPTIONS=detect_leaks=0` because this container blocks
+the LeakSanitizer tracing prerequisite). The optional real signing-checker
+Python test was skipped in that isolated checkout; it was run separately in
+the Wave 07 integration environment. CI now initializes these dependencies and
+CMake diagnoses missing loader headers during configuration. This result does
+not imply a full Darling package build or guest execution.
 
 For the instrumented audio/numerical/graphics subset, configure a separate build
 with `-DMACLINX_SANITIZERS=ON`. Virtual-memory loader tests intentionally retain
