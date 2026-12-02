@@ -85,6 +85,8 @@ OSStatus AudioHardwareImpl::destroyIOProcID(AudioDeviceIOProcID inIOProcID)
 OSStatus AudioHardwareImpl::start(AudioDeviceIOProcID inProcID,
 		AudioTimeStamp* ioRequestedStartTime, UInt32 inFlags)
 {
+	if (ioRequestedStartTime || inFlags)
+		return kAudioHardwareUnsupportedOperationError;
 	AudioHardwareStream* stream;
 	std::lock_guard<std::mutex> guard(m_procMutex);
 	
@@ -101,22 +103,21 @@ OSStatus AudioHardwareImpl::start(AudioDeviceIOProcID inProcID,
 		return kAudioHardwareBadStreamError;
 	m_streams.emplace(std::make_pair(inProcID, std::unique_ptr<AudioHardwareStream>(stream)));
 	
-	// TODO: time
-	
 	return noErr;
 }
 
 OSStatus AudioHardwareImpl::stop(AudioDeviceIOProcID inProcID)
 {
-	auto it = m_streams.find(inProcID);
-	if (it == m_streams.end())
-		return kAudioHardwareNotRunningError;
-	
-	AudioHardwareStream* stream = it->second.release();
+	std::unique_ptr<AudioHardwareStream> stream;
+	{
+		std::lock_guard<std::mutex> guard(m_procMutex);
+		auto it = m_streams.find(inProcID);
+		if (it == m_streams.end())
+			return kAudioHardwareNotRunningError;
+		stream = std::move(it->second);
+		m_streams.erase(it);
+	}
 	stream->stop();
-
-	delete stream;
-	m_streams.erase(it);
 	return noErr;
 }
 
@@ -168,8 +169,8 @@ OSStatus AudioHardwareImpl::isPropertySettable(const AudioObjectPropertyAddress*
 // https://gist.github.com/robotconscience/490ee50d8ad75b47ea1f
 // https://gist.github.com/hpux735/2913436
 
-OSStatus AudioHardwareImpl::getPropertyData(const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize,
-	const void* inQualifierData, UInt32* ioDataSize, void* outData)
+OSStatus AudioHardwareImpl::getPropertyData(const AudioObjectPropertyAddress* inAddress, UInt32,
+	const void*, UInt32* ioDataSize, void* outData)
 {
 	switch (inAddress->mSelector)
 	{
@@ -375,8 +376,8 @@ OSStatus AudioHardwareImpl::getPropertyString(CFStringRef str, UInt32* ioDataSiz
 	return noErr;
 }
 
-OSStatus AudioHardwareImpl::setPropertyData(const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize,
-	const void* inQualifierData, UInt32 inDataSize, const void* inData)
+OSStatus AudioHardwareImpl::setPropertyData(const AudioObjectPropertyAddress* inAddress, UInt32,
+	const void*, UInt32 inDataSize, const void* inData)
 {
 	switch (inAddress->mSelector)
 	{
@@ -414,7 +415,7 @@ OSStatus AudioHardwareImpl::setPropertyData(const AudioObjectPropertyAddress* in
 		}
 		case kAudioDevicePropertyStreamFormat:
 		{
-			if (inDataSize != sizeof(m_asbd))
+			if (!inData || inDataSize != sizeof(m_asbd))
 				return kAudioHardwareBadPropertySizeError;
 
 			const AudioStreamBasicDescription* setting = static_cast<const AudioStreamBasicDescription*>(inData);
@@ -425,11 +426,8 @@ OSStatus AudioHardwareImpl::setPropertyData(const AudioObjectPropertyAddress* in
 
 			memcpy(&m_asbd, setting, sizeof(m_asbd));
 
-			m_asbd.mFramesPerPacket = 1;
-			m_asbd.mBytesPerFrame = UInt32(m_asbd.mBytesPerPacket =
-				((m_asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) ? 1 : m_asbd.mChannelsPerFrame)
-				* m_asbd.mBitsPerChannel / 8);
-
+			// The backend validated both significant bits and physical storage.
+			// Recomputing stride from bit depth would corrupt 24-in-32 PCM.
 			return kAudioHardwareNoError;
 		}
 		// These make sense only for ALSA, but I find it ridiculous that these properties can be set...
@@ -442,15 +440,19 @@ OSStatus AudioHardwareImpl::setPropertyData(const AudioObjectPropertyAddress* in
 }
 
 OSStatus AudioHardwareImpl::addPropertyListener(const AudioObjectPropertyAddress* inAddress,
-	AudioObjectPropertyListenerProc inListener, void* inClientData)
+	AudioObjectPropertyListenerProc inListener, void* inClientData, std::shared_ptr<void> owner)
 {
-	m_listeners.add(inAddress->mSelector, inAddress->mScope, inAddress->mElement, (void*)inListener, inClientData);
+	if (!inAddress || !inListener)
+		return kAudioHardwareIllegalOperationError;
+	m_listeners.add(inAddress->mSelector, inAddress->mScope, inAddress->mElement, (void*)inListener, inClientData, std::move(owner));
 	return kAudioHardwareNoError;
 }
 
 OSStatus AudioHardwareImpl::removePropertyListener(const AudioObjectPropertyAddress* inAddress,
 	AudioObjectPropertyListenerProc inListener, void* inClientData)
 {
+	if (!inAddress || !inListener)
+		return kAudioHardwareIllegalOperationError;
 	m_listeners.remove(inAddress->mSelector, inAddress->mScope, inAddress->mElement, (void*)inListener, inClientData);
 	return kAudioHardwareNoError;
 }
@@ -476,18 +478,17 @@ OSStatus AudioHardwareImpl::setBufferSize(uint32_t bufferSize)
 
 OSStatus AudioHardwareImpl::getCurrentTime(AudioTimeStamp* outTime)
 {
-	std::memset(outTime, 0, sizeof(*outTime));
-	return noErr;
+	// A backend must supply its own clock correlation. An empty timestamp is
+	// not a successful observation, and no clock can be inferred from a format.
+	return outTime ? kAudioHardwareUnsupportedOperationError : paramErr;
 }
 	
 OSStatus AudioHardwareImpl::translateTime(const AudioTimeStamp* inTime, AudioTimeStamp* outTime)
 {
-	*outTime = *inTime;
-	return noErr;
+	return inTime && outTime ? kAudioHardwareUnsupportedOperationError : paramErr;
 }
 
-OSStatus AudioHardwareImpl::getNearestStartTime(AudioTimeStamp* ioRequestedStartTime, UInt32 inFlags)
+OSStatus AudioHardwareImpl::getNearestStartTime(AudioTimeStamp* ioRequestedStartTime, UInt32)
 {
-	std::memset(ioRequestedStartTime, 0, sizeof(*ioRequestedStartTime));
-	return noErr;
+	return ioRequestedStartTime ? kAudioHardwareUnsupportedOperationError : paramErr;
 }

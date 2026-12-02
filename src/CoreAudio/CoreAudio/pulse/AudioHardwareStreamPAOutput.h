@@ -31,7 +31,7 @@ public:
 	// for an IOProc buffer of blockFrames.
 	static uint32_t queuedFrames(uint32_t blockFrames);
 private:
-	void start() override;
+	bool start() override;
 	static void paStreamWriteCB(pa_stream* s, size_t length, void* self);
 
 	// Renders and submits one block; false once no further block can be written.

@@ -110,6 +110,8 @@ def build_probe(name, output, *, clang="clang", linker="ld64.lld",
             command += ["-fobjc-exceptions", "-fno-objc-arc"]
         for framework in sorted((SDK / "System/Library/Frameworks").glob("*.framework/Frameworks")):
             command += ["-iframework", str(framework)]
+        for include in probe.get("include_dirs", []):
+            command += ["-I", str(ROOT / include)]
         command += probe.get("cflags", []) + ["-c", str(path), "-o", str(obj)]
         if run_stage(report, "compile-" + str(index), command, output)["status"] != "passed":
             return finish()

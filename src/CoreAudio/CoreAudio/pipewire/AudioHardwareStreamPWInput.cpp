@@ -22,11 +22,10 @@ void AudioHardwareStreamPWInput::processBuffer(const darling_pw_buffer& buffer,
 	if (buffer.data && bytesPerFrame)
 	{
 		const size_t available = std::min<size_t>(buffer.filled, buffer.capacity);
-		const uint64_t startFrame = frameCount();
 
 		// A PipeWire capture buffer can hold more than one HAL IOProc block.
 		// Each callback sees one block, as it would on a real audio device.
-		while (running() && used + bytesPerFrame <= available)
+		while (running() && available - used >= bytesPerFrame)
 		{
 			const uint32_t frames = std::min<uint32_t>(blockFrames(),
 				PWFramesForBytes(available - used, bytesPerFrame));
@@ -34,7 +33,7 @@ void AudioHardwareStreamPWInput::processBuffer(const darling_pw_buffer& buffer,
 				break;
 
 			const size_t bytes = size_t(frames) * bytesPerFrame;
-			const Timestamps stamp = timestamps(startFrame + PWFramesForBytes(used, bytesPerFrame), true);
+			const Timestamps stamp = timestamps(frameCount(), true);
 
 			AudioBufferList list{};
 			list.mNumberBuffers = 1;
@@ -48,7 +47,6 @@ void AudioHardwareStreamPWInput::processBuffer(const darling_pw_buffer& buffer,
 
 			used += bytes;
 			advanceFrames(frames);
-			m_hw->advanceSampleClock(frames);
 		}
 	}
 

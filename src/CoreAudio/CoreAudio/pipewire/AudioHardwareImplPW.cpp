@@ -22,19 +22,13 @@ the Free Software Foundation, either version 3 of the License, or
 #include <cmath>
 #include <cstring>
 #include <thread>
+#include <system_error>
 
 namespace {
 // Process-wide settings have no server-side representation in PipeWire; the
 // value is what the process last set, as with the PulseAudio backend.
 std::atomic<UInt32> g_processIsMain{0}, g_sleepingIsAllowed{1}, g_unloadingIsAllowed{1},
 	g_hogModeIsAllowed{1}, g_processIsAudible{1}, g_powerHint{0}, g_mixStereoToMono{0};
-
-constexpr AudioObjectPropertyAddress kDevicesAddress = {
-	kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMaster };
-constexpr AudioObjectPropertyAddress kDefaultOutputAddress = {
-	kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMaster };
-constexpr AudioObjectPropertyAddress kDefaultInputAddress = {
-	kAudioHardwarePropertyDefaultInputDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMaster };
 }
 
 bool AudioHardwareImplPW::uidFromCFString(CFStringRef string, std::string& out)
@@ -254,8 +248,29 @@ OSStatus AudioHardwareImplPW::devicePropertyData(const AudioObjectPropertyAddres
 		}
 		case kAudioDevicePropertyBufferFrameSizeRange:
 		{
-			AudioValueRange range = { 64, 4096 };
+			AudioValueRange range = { kPWMinBufferFrames, kPWMaxBufferFrames };
 			return reply(ioDataSize, outData, &range, sizeof(range));
+		}
+		case kAudioDevicePropertyBufferSizeRange:
+		{
+			std::lock_guard<std::mutex> lock(m_procMutex);
+			const AudioValueRange range = {
+				Float64(kPWMinBufferFrames) * m_asbd.mBytesPerFrame,
+				Float64(kPWMaxBufferFrames) * m_asbd.mBytesPerFrame };
+			return reply(ioDataSize, outData, &range, sizeof(range));
+		}
+		case kAudioDevicePropertyBufferSize:
+		case kAudioDevicePropertyBufferFrameSize:
+		{
+			std::lock_guard<std::mutex> lock(m_procMutex);
+			const UInt32 value = address->mSelector == kAudioDevicePropertyBufferSize
+				? m_bufferSize : m_bufferSize / m_asbd.mBytesPerFrame;
+			return reply(ioDataSize, outData, &value, sizeof(value));
+		}
+		case kAudioDevicePropertyStreamFormat:
+		{
+			std::lock_guard<std::mutex> lock(m_procMutex);
+			return reply(ioDataSize, outData, &m_asbd, sizeof(m_asbd));
 		}
 		case kAudioDevicePropertyVolumeScalar:
 		{
@@ -323,6 +338,8 @@ OSStatus AudioHardwareImplPW::getPropertyData(const AudioObjectPropertyAddress* 
 	UInt32 qualifierDataSize, const void* qualifierData,
 	UInt32* ioDataSize, void* outData)
 {
+	if (!address || !ioDataSize)
+		return kAudioHardwareIllegalOperationError;
 	if (m_system)
 	{
 		const OSStatus status = systemPropertyData(address, qualifierDataSize,
@@ -336,33 +353,53 @@ OSStatus AudioHardwareImplPW::getPropertyData(const AudioObjectPropertyAddress* 
 		if (status != kAudioHardwareUnknownPropertyError)
 			return status;
 	}
+	if (address->mSelector == kAudioDevicePropertyPreferredChannelLayout)
+	{
+		std::lock_guard<std::mutex> lock(m_procMutex);
+		return AudioHardwareImpl::getPropertyData(address, qualifierDataSize,
+			qualifierData, ioDataSize, outData);
+	}
 	return AudioHardwareImpl::getPropertyData(address, qualifierDataSize,
 		qualifierData, ioDataSize, outData);
 }
 
 OSStatus AudioHardwareImplPW::setNominalRate(Float64 rate)
 {
-	if (rate <= 0 || !PWAvailableSampleRates(rate).size())
+	if (!PWValidSampleRate(rate))
 		return kAudioDeviceUnsupportedFormatError;
-	const AudioValueRange allowed = [&] {
-		AudioValueRange range = { 0, 0 };
-		for (Float64 candidate : PWAvailableSampleRates(0))
-		{
-			if (std::abs(candidate - rate) < 1.0)
-				range.mMinimum = range.mMaximum = candidate;
-		}
-		return range;
-	}();
-	if (allowed.mMinimum == 0 && allowed.mMaximum == 0)
-		// A rate the server cannot negotiate is still recorded: the stream
-		// asks for the device's rate and reports failure if negotiation fails.
+	{
+		std::lock_guard<std::mutex> lock(m_procMutex);
+		// Live renegotiation is not implemented. Do not report a format that
+		// differs from the one existing IOProcs actually use.
+		if (!m_streams.empty())
+			return kAudioHardwareIllegalOperationError;
+		// This is a requested rate. A subsequent stream start can still fail
+		// if PipeWire cannot negotiate it.
 		m_nominalRate = rate;
-	else
-		m_nominalRate = allowed.mMinimum;
-	m_asbd.mSampleRate = m_nominalRate;
+		m_asbd.mSampleRate = rate;
+	}
 	notifyPropertyChanged(kAudioDevicePropertyNominalSampleRate);
 	notifyPropertyChanged(kAudioDevicePropertyStreamFormat);
 	return kAudioHardwareNoError;
+}
+
+OSStatus AudioHardwareImplPW::setBufferGeometry(uint32_t value, bool inFrames)
+{
+	std::lock_guard<std::mutex> lock(m_procMutex);
+	uint32_t bytes = value;
+	uint32_t frames = 0;
+	if (inFrames ? !PWBufferBytesForFrames(value, m_asbd.mBytesPerFrame, &bytes)
+		: !PWBufferFramesForBytes(value, m_asbd.mBytesPerFrame, &frames))
+		return kAudioHardwareIllegalOperationError;
+	if (!m_streams.empty())
+		return kAudioHardwareIllegalOperationError;
+	m_bufferSize = bytes;
+	return kAudioHardwareNoError;
+}
+
+OSStatus AudioHardwareImplPW::setBufferSize(uint32_t bytes)
+{
+	return setBufferGeometry(bytes, false);
 }
 
 OSStatus AudioHardwareImplPW::setPropertyData(const AudioObjectPropertyAddress* address,
@@ -371,6 +408,8 @@ OSStatus AudioHardwareImplPW::setPropertyData(const AudioObjectPropertyAddress* 
 {
 	(void) qualifierDataSize;
 	(void) qualifierData;
+	if (!address)
+		return kAudioHardwareIllegalOperationError;
 
 	if (m_system)
 	{
@@ -416,12 +455,43 @@ OSStatus AudioHardwareImplPW::setPropertyData(const AudioObjectPropertyAddress* 
 				return kAudioHardwareBadPropertySizeError;
 			return setNominalRate(*static_cast<const Float64*>(inData));
 		case kAudioDevicePropertyBufferFrameSize:
+		case kAudioDevicePropertyBufferSize:
 		{
-			const OSStatus status = AudioHardwareImpl::setPropertyData(address,
-				qualifierDataSize, qualifierData, dataSize, inData);
+			if (!inData || dataSize != sizeof(UInt32))
+				return kAudioHardwareBadPropertySizeError;
+			const OSStatus status = setBufferGeometry(*static_cast<const UInt32*>(inData),
+				address->mSelector == kAudioDevicePropertyBufferFrameSize);
 			if (status == kAudioHardwareNoError)
+			{
 				notifyPropertyChanged(kAudioDevicePropertyBufferFrameSize);
+				notifyPropertyChanged(kAudioDevicePropertyBufferSize);
+			}
 			return status;
+		}
+		case kAudioDevicePropertyStreamFormat:
+		{
+			if (!inData || dataSize != sizeof(AudioStreamBasicDescription))
+				return kAudioHardwareBadPropertySizeError;
+			const auto& format = *static_cast<const AudioStreamBasicDescription*>(inData);
+			if (!validateFormat(&format))
+				return kAudioDeviceUnsupportedFormatError;
+			{
+				std::lock_guard<std::mutex> lock(m_procMutex);
+				if (!m_streams.empty())
+					return kAudioHardwareIllegalOperationError;
+				const uint32_t frames = m_bufferSize / m_asbd.mBytesPerFrame;
+				uint32_t bytes;
+				if (!PWBufferBytesForFrames(frames, format.mBytesPerFrame, &bytes))
+					return kAudioDeviceUnsupportedFormatError;
+				m_asbd = format;
+				m_nominalRate = format.mSampleRate;
+				m_bufferSize = bytes;
+			}
+			notifyPropertyChanged(kAudioDevicePropertyStreamFormat);
+			notifyPropertyChanged(kAudioDevicePropertyNominalSampleRate);
+			notifyPropertyChanged(kAudioDevicePropertyBufferSize);
+			notifyPropertyChanged(kAudioDevicePropertyBufferSizeRange);
+			return kAudioHardwareNoError;
 		}
 		default:
 			return AudioHardwareImpl::setPropertyData(address, qualifierDataSize,
@@ -480,13 +550,13 @@ void AudioHardwareImplPW::volumeChanged()
 }
 
 OSStatus AudioHardwareImplPW::addPropertyListener(const AudioObjectPropertyAddress* address,
-	AudioObjectPropertyListenerProc listener, void* clientData)
+	AudioObjectPropertyListenerProc listener, void* clientData, std::shared_ptr<void> owner)
 {
 	// Server-side changes can only be reported while the connection is open.
 	if (address->mSelector == kAudioDevicePropertyVolumeScalar
 		|| address->mSelector == kAudioDevicePropertyMute)
 		volumeClient();
-	return AudioHardwareImpl::addPropertyListener(address, listener, clientData);
+	return AudioHardwareImpl::addPropertyListener(address, listener, clientData, std::move(owner));
 }
 
 OSStatus AudioHardwareImplPW::isPropertySettable(const AudioObjectPropertyAddress* address,
@@ -514,11 +584,12 @@ OSStatus AudioHardwareImplPW::isPropertySettable(const AudioObjectPropertyAddres
 
 std::vector<Float64> AudioHardwareImplPW::availableSampleRates()
 {
-	return PWAvailableSampleRates(m_nominalRate > 0 ? m_nominalRate : m_asbd.mSampleRate);
+	return PWAvailableSampleRates(nominalSampleRate());
 }
 
 Float64 AudioHardwareImplPW::nominalSampleRate()
 {
+	std::lock_guard<std::mutex> lock(m_procMutex);
 	if (m_nominalRate > 0)
 		return m_nominalRate;
 	if (m_asbd.mSampleRate > 0)
@@ -538,7 +609,7 @@ AudioHardwareStream* AudioHardwareImplPW::createStream(AudioDeviceIOProc callbac
 			new AudioHardwareStreamPWOutput(this, callback, clientData, false, m_role.c_str()));
 	// A failed PipeWire connection or negotiation leaves an inert stream. Do
 	// not hand it to AudioHardwareImpl::start(), which would report success.
-	if (!stream->valid())
+	if (!stream->valid() || !stream->startPump())
 	{
 		delete stream;
 		return nullptr;
@@ -550,15 +621,16 @@ bool AudioHardwareImplPW::validateFormat(const AudioStreamBasicDescription* form
 {
 	// The shared client negotiates interleaved native-endian float32. Other
 	// PCM layouts are converted by AudioConverter above the HAL.
-	return format && format->mFormatID == kAudioFormatLinearPCM
-		&& (format->mFormatFlags & kLinearPCMFormatFlagIsFloat)
-		&& !(format->mFormatFlags & kAudioFormatFlagIsNonInterleaved);
+	darling_pw_stream_config config;
+	return format && PWStreamConfigForASBD(*format, m_input, m_role.c_str(), &config);
 }
 
 bool AudioHardwareImplPW::hasActiveStreams()
 {
 	std::lock_guard<std::mutex> lock(m_procMutex);
-	return !m_streams.empty();
+	return std::any_of(m_streams.begin(), m_streams.end(), [](const auto& entry) {
+		return static_cast<AudioHardwareStreamPW*>(entry.second.get())->isRunning();
+	});
 }
 
 bool AudioHardwareImplPW::ownsScope(UInt32 scope) const
@@ -569,24 +641,41 @@ bool AudioHardwareImplPW::ownsScope(UInt32 scope) const
 
 OSStatus AudioHardwareImplPW::stop(AudioDeviceIOProcID procID)
 {
-	std::lock_guard<std::mutex> lock(m_procMutex);
-	auto it = m_streams.find(procID);
-	if (it == m_streams.end())
+	bool selfStop = false;
+	std::unique_ptr<AudioHardwareStream> stream;
+	try
+	{
+		stream = PWTakeStream(m_streams, m_procMutex, procID, [&](AudioHardwareStream* raw) {
+			auto* pw = static_cast<AudioHardwareStreamPW*>(raw);
+			pw->requestStop();
+			selfStop = pw->isPumpThread();
+			if (selfStop)
+			{
+				// This reaper cannot finish its join until this very IOProc has
+				// returned, after registry ownership is released below. If thread
+				// creation fails, PWTakeStream keeps the stopped object registered
+				// so a later external stop can reclaim it safely.
+				std::thread([raw] { raw->stop(); delete raw; }).detach();
+			}
+		});
+	}
+	catch (const std::system_error&)
+	{
+		return kAudioHardwareUnspecifiedError;
+	}
+	if (!stream)
 		return kAudioHardwareNotRunningError;
-	AudioHardwareStream* stream = it->second.release();
-	m_streams.erase(it);
-	stream->stop();
-
-	// An IOProc may stop its own stream from the pump thread. AudioHardwareStreamPW::stop()
-	// avoids joining the current thread, so the pump can still be unwinding here.
-	// Reap on a separate thread: it can join the pump and delete the object only
-	// after the callback has returned, and stop() is idempotent for the normal
-	// case where the pump was already joined above.
-	std::thread([stream]() {
+	if (selfStop)
+		stream.release();
+	else
+	{
+		// Joining, destruction and arbitrary listener callbacks must not hold
+		// m_procMutex: the IOProc/listener can query or stop another stream.
 		stream->stop();
-		delete stream;
-	}).detach();
+		stream.reset();
+	}
 
+	notifyPropertyChanged(kAudioDevicePropertyDeviceIsRunning);
 	notifyPropertyChanged(kAudioDevicePropertyDeviceIsRunningSomewhere);
 	return kAudioHardwareNoError;
 }
@@ -595,12 +684,12 @@ OSStatus AudioHardwareImplPW::getCurrentTime(AudioTimeStamp* outTime)
 {
 	if (!outTime)
 		return kAudioHardwareBadPropertySizeError;
-	std::memset(outTime, 0, sizeof(*outTime));
-	const uint64_t frames = m_sampleClock.load(std::memory_order_relaxed);
-	const Float64 rate = nominalSampleRate();
-	outTime->mSampleTime = rate > 0 ? double(frames) / rate : 0;
-	outTime->mHostTime = AudioGetCurrentHostTime();
-	outTime->mFlags = AudioTimeStampFlags(kAudioTimeStampSampleTimeValid | kAudioTimeStampHostTimeValid);
+	// mSampleTime is in frames, independent of sample rate. This remains a
+	// software progress estimate; the host time is sampled here, not measured
+	// at the hardware presentation/capture point.
+	if (!PWCurrentTimestamp(*outTime, hasActiveStreams(), m_sampleClock.sampleTime(),
+		AudioGetCurrentHostTime(), kAudioTimeStampSampleTimeValid, kAudioTimeStampHostTimeValid))
+		return kAudioHardwareNotRunningError;
 	return kAudioHardwareNoError;
 }
 

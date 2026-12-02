@@ -22,6 +22,8 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #define AUDIOHARDWARELISTENERREGISTRY_H
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <list>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -39,9 +41,10 @@ public:
 	static const uint32_t kElementWildcard = 0xffffffffu;
 
 	// A listener on a selector alone listens on every scope and element.
-	void add(uint32_t selector, void* proc, void* context);
+	void add(uint32_t selector, void* proc, void* context, std::shared_ptr<void> owner = {});
 	void remove(uint32_t selector, void* proc, void* context);
-	void add(uint32_t selector, uint32_t scope, uint32_t element, void* proc, void* context);
+	void add(uint32_t selector, uint32_t scope, uint32_t element, void* proc, void* context,
+		std::shared_ptr<void> owner = {});
 	void remove(uint32_t selector, uint32_t scope, uint32_t element, void* proc, void* context);
 
 	// Invokes `cb(proc, context)` for every listener registered on `selector`.
@@ -54,9 +57,12 @@ public:
 	bool empty() const;
 
 private:
-	struct Entry { void* proc; void* context; uint32_t scope; uint32_t element; };
+	// Internal adapters can supply an owner for their context. A delivery snapshot
+	// retains that owner even when a callback removes itself or another thread
+	// removes the registration. Ordinary C listeners keep caller-owned contexts.
+	struct Entry { void* proc; void* context; uint32_t scope; uint32_t element; std::shared_ptr<void> owner; };
 	mutable std::mutex m_mutex;
-	std::unordered_map<uint32_t, std::vector<Entry>> m_listeners;
+	std::unordered_map<uint32_t, std::list<Entry>> m_listeners;
 };
 
 #endif /* AUDIOHARDWARELISTENERREGISTRY_H */

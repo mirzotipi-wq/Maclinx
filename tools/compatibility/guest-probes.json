@@ -90,6 +90,54 @@
         "--smoke"
       ],
       "success_marker": "PASS studio-app assertions="
+    },
+    "coreaudio-base": {
+      "sources": [
+        "tests/maclinx/coreaudio/base_contracts.cpp",
+        "src/CoreAudio/CoreAudio/AudioHardwareImpl.cpp",
+        "src/CoreAudio/CoreAudio/AudioHardwareListenerRegistry.cpp",
+        "src/CoreAudio/CoreAudio/AudioHardwareStream.cpp"
+      ],
+      "include_dirs": [
+        "src/frameworks/CoreServices/include"
+      ],
+      "frameworks": [
+        "CoreFoundation"
+      ],
+      "libraries": [
+        "c++"
+      ],
+      "success_marker": "PASS coreaudio-base assertions="
+    },
+    "hal-output-latency": {
+      "sources": [
+        "tests/coreaudio/test_output_latency.c"
+      ],
+      "frameworks": [
+        "CoreAudio"
+      ],
+      "success_marker": "test_output_latency: OK"
+    },
+    "hal-object-ids": {
+      "sources": [
+        "tests/coreaudio/test_object_ids.c"
+      ],
+      "frameworks": [
+        "CoreAudio",
+        "CoreFoundation"
+      ],
+      "success_marker": "test_object_ids: OK"
+    },
+    "hal-rate-follow": {
+      "sources": [
+        "tests/coreaudio/test_hal_rate_follow.c"
+      ],
+      "frameworks": [
+        "AudioToolbox",
+        "CoreAudio",
+        "CoreFoundation"
+      ],
+      "success_marker": "test_hal_rate_follow: OK"
     }
   }
 }

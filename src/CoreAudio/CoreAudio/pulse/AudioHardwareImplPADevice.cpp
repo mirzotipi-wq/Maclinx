@@ -52,9 +52,14 @@ AudioHardwareImplPADevice::~AudioHardwareImplPADevice()
 
 AudioHardwareStream* AudioHardwareImplPADevice::createStream(AudioDeviceIOProc callback, void* clientData)
 {
+	std::unique_ptr<AudioHardwareStreamPA> stream;
 	if (m_isInput)
-		return new AudioHardwareStreamPAInput(this, callback, clientData);
-	return new AudioHardwareStreamPAOutput(this, callback, clientData);
+		stream.reset(new AudioHardwareStreamPAInput(this, callback, clientData));
+	else
+		stream.reset(new AudioHardwareStreamPAOutput(this, callback, clientData));
+	if (!stream->initialized())
+		return nullptr;
+	return stream.release();
 }
 
 // ---- What the server says about the device
@@ -284,9 +289,10 @@ void AudioHardwareImplPADevice::refreshFormat()
 	if (m_asbd.mSampleRate == rate && m_asbd.mChannelsPerFrame == s.spec.channels)
 		return;
 
+	const UInt32 sampleBytes = m_asbd.mChannelsPerFrame ? m_asbd.mBytesPerFrame / m_asbd.mChannelsPerFrame : 0;
 	m_asbd.mSampleRate = rate;
 	m_asbd.mChannelsPerFrame = s.spec.channels;
-	m_asbd.mBytesPerFrame = m_asbd.mBytesPerPacket = m_asbd.mChannelsPerFrame * m_asbd.mBitsPerChannel / 8;
+	m_asbd.mBytesPerFrame = m_asbd.mBytesPerPacket = m_asbd.mChannelsPerFrame * sampleBytes;
 }
 
 Float64 AudioHardwareImplPADevice::nominalSampleRate()
@@ -399,7 +405,7 @@ static bool canBalance(const PADeviceSnapshot& s)
 	return pa_channel_map_valid(&s.map) && pa_channel_map_can_balance(&s.map);
 }
 
-static AudioChannelLabel channelLabelOf(pa_channel_position_t position, unsigned channels)
+static AudioChannelLabel channelLabelOf(pa_channel_position_t position, unsigned)
 {
 	switch (position)
 	{
@@ -992,7 +998,7 @@ OSStatus AudioHardwareImplPADevice::setPropertyData(const AudioObjectPropertyAdd
 }
 
 OSStatus AudioHardwareImplPADevice::addPropertyListener(const AudioObjectPropertyAddress* inAddress,
-	AudioObjectPropertyListenerProc inListener, void* inClientData)
+	AudioObjectPropertyListenerProc inListener, void* inClientData, std::shared_ptr<void> owner)
 {
 	// What the listener is told about later is the difference to what the device is now.
 	bool needBaseline;
@@ -1002,7 +1008,7 @@ OSStatus AudioHardwareImplPADevice::addPropertyListener(const AudioObjectPropert
 	}
 	if (needBaseline)
 		checkChanges();
-	return AudioHardwareImplPA::addPropertyListener(inAddress, inListener, inClientData);
+	return AudioHardwareImplPA::addPropertyListener(inAddress, inListener, inClientData, std::move(owner));
 }
 
 void AudioHardwareImplPADevice::ioStateChanged()

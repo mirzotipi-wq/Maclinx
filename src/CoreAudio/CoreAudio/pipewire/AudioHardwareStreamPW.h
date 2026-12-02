@@ -36,6 +36,11 @@ public:
 
 	void stop() override;
 	bool valid() const { return m_stream != nullptr; }
+	// Called only after the complete derived stream has been constructed.
+	bool startPump();
+	void requestStop();
+	bool isPumpThread() const { return m_thread.get_id() == std::this_thread::get_id(); }
+	bool isRunning() const { return m_running.load(std::memory_order_relaxed); }
 
 protected:
 	// Called with the PipeWire stream lock held; the derived class renders into
@@ -52,13 +57,10 @@ protected:
 	uint32_t blockFrames() const;
 	uint32_t frameBytes() const { return m_frameBytes; }
 	uint32_t channels() const { return m_channels; }
-	bool running() const { return m_running.load(std::memory_order_relaxed); }
+	bool running() const { return isRunning(); }
 	uint64_t frameCount() const { return m_frames.load(std::memory_order_relaxed); }
 	// Returns the frame number that the block starts at.
-	uint64_t advanceFrames(uint32_t frames)
-	{
-		return m_frames.fetch_add(frames, std::memory_order_relaxed);
-	}
+	uint64_t advanceFrames(uint32_t frames);
 
 protected:
 	void pump();
@@ -71,6 +73,7 @@ protected:
 	bool m_capture;
 	uint32_t m_frameBytes;
 	uint32_t m_channels;
+	uint32_t m_blockFrames;
 	double m_rate;
 
 	darling_pw_stream* m_stream = nullptr;
@@ -82,7 +85,7 @@ protected:
 	std::mutex m_wakeMutex;
 	std::condition_variable m_wake;
 	// Set by the process event, cleared by the pump.
-	unsigned m_pending = 0;
+	bool m_pending = false;
 };
 
 #endif /* AUDIOHARDWARESTREAMPW_H */

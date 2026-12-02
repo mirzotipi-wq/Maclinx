@@ -17,6 +17,7 @@ set(coreaudio_sources
     pulse/AudioHardwareImplPADevice.cpp
     pulse/PADeviceRegistry.cpp
     pulse/PADeviceInfo.cpp
+    pulse/PAPCM.cpp
     pulse/AudioHardwareImplPAInput.cpp
     pulse/AudioHardwareImplPAOutput.cpp
     AudioHardwareStream.cpp

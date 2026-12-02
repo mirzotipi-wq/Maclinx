@@ -10,6 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 */
 
 #include "PWConfig.h"
+#include "PWContracts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,8 +52,9 @@ AudioObjectID PWDeviceForUID(const char* uid)
 bool PWStreamConfigForASBD(const AudioStreamBasicDescription& asbd, bool capture,
 	const char* role, darling_pw_stream_config* out)
 {
-	if (!out || !asbd.mChannelsPerFrame || asbd.mSampleRate <= 0
-		|| asbd.mSampleRate > 0xffffffffULL)
+	if (!out || !PWValidFloat32Format(asbd, kAudioFormatLinearPCM,
+		kAudioFormatFlagIsFloat, kAudioFormatFlagIsPacked, kAudioFormatFlagIsBigEndian,
+		kAudioFormatFlagsNativeEndian))
 		return false;
 
 	*out = darling_pw_stream_config{};
@@ -67,8 +69,8 @@ bool PWStreamConfigForASBD(const AudioStreamBasicDescription& asbd, bool capture
 
 std::vector<Float64> PWAvailableSampleRates(Float64 currentRate)
 {
-	std::vector<Float64> rates = { 44100.0, 48000.0, 96000.0 };
-	if (currentRate > 0)
+	std::vector<Float64> rates = { 44100.0, 48000.0, 88200.0, 96000.0 };
+	if (PWValidSampleRate(currentRate))
 		rates.push_back(currentRate);
 	std::sort(rates.begin(), rates.end());
 	rates.erase(std::unique(rates.begin(), rates.end()), rates.end());

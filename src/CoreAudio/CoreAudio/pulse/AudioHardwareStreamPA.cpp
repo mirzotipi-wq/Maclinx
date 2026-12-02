@@ -20,8 +20,7 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include "AudioHardwareStreamPA.h"
 #include "AudioHardwareImplPA.h"
 #include <iostream>
-#include <type_traits>
-#include <limits>
+#include "PAPCM.h"
 
 AudioHardwareStreamPA::AudioHardwareStreamPA(AudioHardwareImplPA* hw, AudioDeviceIOProc callback, void* clientData)
 : AudioHardwareStream(hw, false), m_callback(callback), m_clientData(clientData)
@@ -50,18 +49,21 @@ void AudioHardwareStreamPA::initialize()
 		if (!m_stream)
 			return;
 
-		//pa_stream_set_state_callback(m_stream, [](pa_stream *s, void *userdata) {
-			//std::cout << "Stream state: " << pa_stream_get_state(s) << std::endl;
-			/*if (pa_stream_get_state(s) == 2)
-				pa_stream_trigger(s, [](pa_stream *s, int success, void *userdata){}, nullptr);*/
-		//}, this);
-		
-		//pa_stream_set_underflow_callback(m_stream, [](pa_stream *s, void *userdata) {
-		//	std::cerr << "Underflow!\n";
-		//}, nullptr);
-
-		start();
+		pa_stream_set_state_callback(m_stream, streamStateChanged, this);
+		m_initialized = start();
+		if (!m_initialized)
+		{
+			// A failed connect must not leave callbacks pointing at the rejected
+			// C++ stream, or let createStream report a usable stream to the HAL.
+			pa_stream_set_write_callback(m_stream, nullptr, nullptr);
+			pa_stream_set_read_callback(m_stream, nullptr, nullptr);
+			pa_stream_set_state_callback(m_stream, nullptr, nullptr);
+			pa_stream_unref(m_stream);
+			m_stream = nullptr;
+		}
 	});
+	if (!m_initialized)
+		m_startCompletion->complete(false);
 }
 
 AudioHardwareStreamPA::~AudioHardwareStreamPA()
@@ -75,9 +77,29 @@ AudioHardwareStreamPA::~AudioHardwareStreamPA()
 	});
 }
 
-void AudioHardwareStreamPA::start()
+bool AudioHardwareStreamPA::start()
 {
-	m_running = true;
+	// Connect accepted the request. Only PA_STREAM_READY establishes the stream.
+	return true;
+}
+
+void AudioHardwareStreamPA::streamStateChanged(pa_stream* stream, void* self)
+{
+	auto* This = static_cast<AudioHardwareStreamPA*>(self);
+	switch (pa_stream_get_state(stream))
+	{
+		case PA_STREAM_READY:
+			This->m_running = true;
+			This->m_startCompletion->complete(true);
+			break;
+		case PA_STREAM_FAILED:
+		case PA_STREAM_TERMINATED:
+			This->m_running = false;
+			This->m_startCompletion->complete(false);
+			break;
+		default:
+			break;
+	}
 }
 
 static void disconnectWhenReadyCB(pa_stream* stream, void*)
@@ -103,6 +125,7 @@ void AudioHardwareStreamPA::stop()
 		// All stream operations and callbacks are serialized by syncPA, and an IOProc may
 		// call stop() itself, so this must not take a lock the callbacks hold.
 		m_running = false;
+		m_startCompletion->complete(false);
 		if (m_stream)
 		{
 			// Disconnect may leave queued protocol work holding a stream ref.
@@ -124,83 +147,19 @@ void AudioHardwareStreamPA::stop()
 	});
 }
 
-// This function seems to only convert unsigned to signed, but it works both ways in practice
-template <typename T>
-void transform(typename std::make_unsigned<T>::type* data)
+bool AudioHardwareStreamPA::transformSignedUnsigned(AudioBufferList* abl) const
 {
-	typedef typename std::make_signed<T>::type signed_type;
-	signed_type* s = reinterpret_cast<signed_type*>(data);
-
-	*s = *data + std::numeric_limits<signed_type>::min();
-}
-
-void AudioHardwareStreamPA::transformSignedUnsigned(AudioBufferList* abl) const
-{
+	if (!abl || abl->mNumberBuffers != 1)
+		return false; // The PulseAudio stream is interleaved.
 	const AudioStreamBasicDescription& asbd = m_hw->asbd();
-	const bool revEndian = (asbd.mFormatFlags & kAudioFormatFlagIsBigEndian) != (asbd.mFormatFlags & kAudioFormatFlagsNativeEndian);
-
-	for (int i = 0; i < abl->mNumberBuffers; i++)
-	{
-		AudioBuffer* buf = &abl->mBuffers[i];
-
-		switch (asbd.mBitsPerChannel)
-		{
-			case 8:
-				for (int j = 0; j < buf->mDataByteSize; j++)
-					transform<uint8_t>(reinterpret_cast<uint8_t*>(buf->mData) + j);
-				break;
-			case 16:
-				if (!revEndian)
-				{
-					for (int j = 0; j < buf->mDataByteSize / sizeof(uint16_t); j++)
-						transform<uint16_t>(reinterpret_cast<uint16_t*>(buf->mData) + j);
-				}
-				else
-				{
-					for (int j = 0; j < buf->mDataByteSize / sizeof(uint16_t); j++)
-					{
-						uint16_t v = __builtin_bswap16(*(reinterpret_cast<uint16_t*>(buf->mData) + j));
-						transform<uint16_t>(&v);
-						*(reinterpret_cast<uint16_t*>(buf->mData) + j) = __builtin_bswap16(v);
-					}
-				}
-				break;
-			case 24:
-				for (int j = 0; j < buf->mDataByteSize / sizeof(uint32_t); j++)
-				{
-					uint32_t v = *(reinterpret_cast<uint32_t*>(buf->mData) + j);
-					if (revEndian)
-						v = __builtin_bswap32(v);
-					
-					// sign extend
-					if (v & 0x800000)
-						v |= 0xff000000;
-
-					transform<uint32_t>(&v);
-					
-					v &= 0xffffff;
-					if (revEndian)
-						v = __builtin_bswap32(v);
-					
-					*(reinterpret_cast<uint32_t*>(buf->mData) + j) = v;
-				}
-				break;
-			case 32:
-				if (!revEndian)
-				{
-					for (int j = 0; j < buf->mDataByteSize / sizeof(uint32_t); j++)
-						transform<uint32_t>(reinterpret_cast<uint32_t*>(buf->mData) + j);
-				}
-				else
-				{
-					for (int j = 0; j < buf->mDataByteSize / sizeof(uint32_t); j++)
-					{
-						uint32_t v = __builtin_bswap32(*(reinterpret_cast<uint32_t*>(buf->mData) + j));
-						transform<uint32_t>(&v);
-						*(reinterpret_cast<uint32_t*>(buf->mData) + j) = __builtin_bswap32(v);
-					}
-				}
-				break;
-		}
-	}
+	PAPCMLayout layout;
+	if (!PAPCMGetLayout(asbd.mBitsPerChannel, asbd.mBytesPerFrame, asbd.mChannelsPerFrame,
+		false, asbd.mFormatFlags & kAudioFormatFlagIsPacked,
+		asbd.mFormatFlags & kAudioFormatFlagIsAlignedHigh, &layout))
+		return false;
+	AudioBuffer& buffer = abl->mBuffers[0];
+	if (buffer.mNumberChannels != asbd.mChannelsPerFrame || buffer.mDataByteSize % asbd.mBytesPerFrame)
+		return false;
+	return PAPCMConvertSignedness(buffer.mData, buffer.mDataByteSize, layout,
+		asbd.mFormatFlags & kAudioFormatFlagIsBigEndian);
 }

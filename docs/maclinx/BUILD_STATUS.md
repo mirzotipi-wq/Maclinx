@@ -41,11 +41,11 @@ cmake -S . -B /tmp/maclinx-native \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
   -DDARLING_ARCHS=x86_64 -DCOMPONENTS=core -DENABLE_METAL=OFF \
   -DDARLING_BUILD_MACHO=OFF
-cmake --build /tmp/maclinx-native --target mldr darling adhoc-sign --parallel 4
+cmake --build /tmp/maclinx-native --target mldr darling adhoc-sign adhoc-sign-check --parallel 4
 ```
 
 With host development packages and the required pinned build-tool submodules
-available, **configuration and all three targets completed**. The local package
+available, **configuration and all four targets completed**. The local package
 extraction used an explicit `CMAKE_PREFIX_PATH` and `LIBXML2_LIBRARY` because it
 was not a system-wide dependency installation.
 
@@ -121,3 +121,21 @@ partial evidence or blockers per work package. The capability inventory retains
 source status separately from scoped validation records. Future contributors
 should add evidence at the next actual stage instead of promoting a compile
 result into a runtime claim.
+
+## Wave 06 targeted framework build
+
+All19 current default CoreAudio translation units compiled and linked into an
+x86-64 Mach-O dylib with no undefined symbols, using the identified release's
+real lower-layer libraries. [The command record](evidence/WAVE_06_BUILD.json)
+contains reproducible argument arrays, source hashes and the resulting hash.
+This manual source-list build is not a top-level package build. Changed C++
+units pass a separate `-Wall -Wextra -Werror` compile; unchanged source warnings
+were retained during the complete source-list link. The optional native PW
+backend has five strictly compiled objects and host-helper tests, without a
+full native-PW framework link or live server result.
+
+The current base HAL driver and inherited latency/UID probes compile and link.
+The final rate-follow probe compiles; older-release AudioToolbox link inputs lack
+AudioQueueAllocateBuffer/AudioQueueEnqueueBuffer. These are present in current
+source, so the missing older fixture exports are not classified as absent
+current implementations. No guest or audio service executed.

@@ -2,6 +2,10 @@
 #include "../AudioHardwareListenerRegistry.h"
 #include <cassert>
 #include <cstdio>
+#include <atomic>
+#include <condition_variable>
+#include <memory>
+#include <thread>
 #include <vector>
 
 int main()
@@ -45,6 +49,86 @@ int main()
 	assert(scoped.empty() == false);
 	scoped.remove('volm', 'inpt', 1, (void*)proc1, &ctxA);
 	assert(scoped.empty());
+
+	// A notification already has its snapshot when another thread removes the
+	// listener. The adapter-owned context must survive until delivery finishes.
+	AudioHardwareListenerRegistry concurrent;
+	std::mutex gate;
+	std::condition_variable condition;
+	bool captured = false, proceed = false;
+	std::atomic<bool> destroyed{false};
+	auto owned = std::shared_ptr<int>(new int(42), [&](int* value) {
+		delete value;
+		destroyed.store(true);
+	});
+	void* identity = owned.get();
+	concurrent.add('snap', (void*)proc1, &ctxA);
+	concurrent.add('snap', (void*)proc1, identity, owned);
+	owned.reset();
+	int deliveries = 0;
+	std::thread delivery([&] {
+		concurrent.fire('snap', [&](void*, void* context) {
+			if (context == &ctxA)
+			{
+				std::unique_lock<std::mutex> lock(gate);
+				captured = true;
+				condition.notify_one();
+				condition.wait(lock, [&] { return proceed; });
+			}
+			else
+			{
+				assert(!destroyed.load());
+				assert(*static_cast<int*>(context) == 42);
+				++deliveries;
+			}
+		});
+	});
+	{
+		std::unique_lock<std::mutex> lock(gate);
+		condition.wait(lock, [&] { return captured; });
+	}
+	concurrent.remove('snap', (void*)proc1, identity);
+	assert(!destroyed.load());
+	{
+		std::lock_guard<std::mutex> lock(gate);
+		proceed = true;
+	}
+	condition.notify_one();
+	delivery.join();
+	assert(deliveries == 1 && destroyed.load());
+
+	// Self-removal is reentrant. Destruction can itself call back into registry
+	// bookkeeping, so neither callback nor final owner release may hold its lock.
+	AudioHardwareListenerRegistry reentrant;
+	bool released = false;
+	auto self = std::shared_ptr<int>(new int(73), [&](int* value) {
+		assert(reentrant.empty());
+		reentrant.add('free', (void*)proc1, &ctxB);
+		reentrant.remove('free', (void*)proc1, &ctxB);
+		delete value;
+		released = true;
+	});
+	identity = self.get();
+	reentrant.add('self', (void*)proc1, identity, self);
+	self.reset();
+	reentrant.fire('self', [&](void* proc, void* context) {
+		reentrant.remove('self', proc, context);
+		assert(!released && *static_cast<int*>(context) == 73);
+	});
+	assert(released);
+	// Also exercise the no-active-delivery release path and duplicate removal.
+	released = false;
+	self = std::shared_ptr<int>(new int(91), [&](int* value) {
+		assert(reentrant.empty());
+		delete value;
+		released = true;
+	});
+	identity = self.get();
+	reentrant.add('idle', (void*)proc1, identity, self);
+	reentrant.add('idle', (void*)proc1, identity, self);
+	self.reset();
+	reentrant.remove('idle', (void*)proc1, identity);
+	assert(released && reentrant.empty());
 
 	printf("AudioHardwareListenerRegistryTest: OK\n");
 	return 0;

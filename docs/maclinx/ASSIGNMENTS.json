@@ -548,87 +548,107 @@
       "id": "WP051",
       "wave": 6,
       "title": "ASBD format contract audit and tests",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP052",
       "wave": 6,
       "title": "HAL buffer property consistency",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP053",
       "wave": 6,
       "title": "Audio timestamp unit correctness",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP054",
       "wave": 6,
       "title": "Stream failure propagation review",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP055",
       "wave": 6,
       "title": "Listener lifetime and reentrancy",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP056",
       "wave": 6,
       "title": "Ring-buffer and realtime data path tests",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP057",
       "wave": 6,
       "title": "Device/format/backend test registration",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP058",
       "wave": 6,
       "title": "PCM continuity and callback matrix",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP059",
       "wave": 6,
       "title": "Virtual-server and hardware prerequisite evidence",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP060",
       "wave": 6,
       "title": "CoreAudio integration review and measured limits",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_06.md"
+      ],
+      "outcome": "Production helper contracts and sanitizers pass; default current CoreAudio sources compile/link with identified older public dependencies. Guest/live-backend/hardware assertions remain blocked; scope per work package is documented."
     },
     {
       "id": "WP061",
       "wave": 7,
       "title": "MusicDevice selector dispatch",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -636,7 +656,7 @@
       "id": "WP062",
       "wave": 7,
       "title": "Synthetic Audio Unit factory and host",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -644,7 +664,7 @@
       "id": "WP063",
       "wave": 7,
       "title": "Component lifecycle and failure contracts",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -652,7 +672,7 @@
       "id": "WP064",
       "wave": 7,
       "title": "Original instrument and effect kernels",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -660,7 +680,7 @@
       "id": "WP065",
       "wave": 7,
       "title": "Offline PCM render validation",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -668,7 +688,7 @@
       "id": "WP066",
       "wave": 7,
       "title": "MIDI packet ABI and packet builders",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -676,7 +696,7 @@
       "id": "WP067",
       "wave": 7,
       "title": "MIDI endpoint/client service contracts",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -684,7 +704,7 @@
       "id": "WP068",
       "wave": 7,
       "title": "Virtual routing and timestamp probes",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -692,7 +712,7 @@
       "id": "WP069",
       "wave": 7,
       "title": "Linux MIDI backend integration boundary",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -700,7 +720,7 @@
       "id": "WP070",
       "wave": 7,
       "title": "Audio/MIDI pipeline integration evidence",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },

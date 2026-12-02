@@ -19,8 +19,9 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "AudioHardwareStreamPAOutput.h"
 #include "AudioHardwareImplPA.h"
-#include <iostream>
+#include <cstring>
 #include <algorithm>
+#include <limits>
 #include <mach/mach_time.h>
 #include "CoreAudio/HostTime.h"
 
@@ -66,20 +67,22 @@ bool AudioHardwareStreamPAOutput::renderBlock()
 	if (writable == size_t(-1) || writable < m_blockBytes)
 		return false;
 
-	AudioBufferList* abl = static_cast<AudioBufferList*>(alloca(sizeof(AudioBufferList) + sizeof(AudioBuffer)));
-	// Non-interleaved (planar) audio would have multiple buffers, but PA doesn't even support that AFAIK
+	AudioBufferList bufferList = {};
+	AudioBufferList* abl = &bufferList;
+	// The validated PulseAudio layout is interleaved.
 	abl->mNumberBuffers = 1;
 	abl->mBuffers[0].mNumberChannels = m_hw->asbd().mChannelsPerFrame;
 
 	size_t rqsize = m_blockBytes;
-	if (pa_stream_begin_write(m_stream, (void**) &abl->mBuffers[0].mData, &rqsize) < 0 || !rqsize)
+	if (pa_stream_begin_write(m_stream, &abl->mBuffers[0].mData, &rqsize) != 0)
 		return false;
-	if (rqsize < m_blockBytes)
+	if (!abl->mBuffers[0].mData || rqsize < m_blockBytes)
 	{
 		pa_stream_cancel_write(m_stream);
 		return false;
 	}
 	abl->mBuffers[0].mDataByteSize = m_blockBytes;
+	void* const writeData = abl->mBuffers[0].mData;
 
 	const uint64_t latencyNs = outputLatencyNs(writable);
 	const double rate = m_hw->asbd().mSampleRate;
@@ -87,7 +90,7 @@ bool AudioHardwareStreamPAOutput::renderBlock()
 	static_cast<AudioHardwareImplPA*>(m_hw)->setMeasuredOutputLatency(uint32_t(latencyFrames));
 	const uint64_t nowHost = mach_absolute_time();
 
-	AudioTimeStamp now = {0};
+	AudioTimeStamp now = {};
 	now.mHostTime = nowHost;
 	// The position being played now: the block about to be rendered starts latencyFrames after it.
 	now.mSampleTime = std::max(0.0, double(m_frames) - latencyFrames);
@@ -98,8 +101,11 @@ bool AudioHardwareStreamPAOutput::renderBlock()
 	output.mHostTime = nowHost + AudioConvertNanosToHostTime(latencyNs);
 	output.mSampleTime = double(m_frames);
 
-	// Call the client for more data
-	OSStatus status = m_callback(m_hw->id(), &now, nullptr, nullptr, abl, &output, m_clientData);
+	// AudioDeviceIOProc receives zeroed output storage. Its return status is
+	// documented as unused; only explicit stop or invalid fixed-PCM metadata
+	// prevents this block from being submitted.
+	std::memset(writeData, 0, m_blockBytes);
+	m_callback(m_hw->id(), &now, nullptr, nullptr, abl, &output, m_clientData);
 
 	if (!m_running)
 	{
@@ -107,15 +113,21 @@ bool AudioHardwareStreamPAOutput::renderBlock()
 		pa_stream_cancel_write(m_stream);
 		return false;
 	}
-	if (status != noErr || !abl->mBuffers[0].mDataByteSize)
+
+	// The IOProc fills this borrowed block; it must not cause conversion or
+	// submission to run beyond the buffer returned by pa_stream_begin_write.
+	if (abl->mNumberBuffers != 1 || abl->mBuffers[0].mData != writeData
+		|| abl->mBuffers[0].mDataByteSize != m_blockBytes
+		|| abl->mBuffers[0].mNumberChannels != m_hw->asbd().mChannelsPerFrame)
 	{
 		pa_stream_cancel_write(m_stream);
-		pa_stream_cork(m_stream, true, [](pa_stream*, int, void*) {}, nullptr);
 		return false;
 	}
-
-	if (m_convertSignedUnsigned)
-		transformSignedUnsigned(abl);
+	if (m_convertSignedUnsigned && !transformSignedUnsigned(abl))
+	{
+		pa_stream_cancel_write(m_stream);
+		return false;
+	}
 
 	if (pa_stream_write(m_stream, abl->mBuffers[0].mData, m_blockBytes, nullptr, 0, PA_SEEK_RELATIVE) != 0)
 		return false;
@@ -124,13 +136,14 @@ bool AudioHardwareStreamPAOutput::renderBlock()
 	return true;
 }
 
-void AudioHardwareStreamPAOutput::paStreamWriteCB(pa_stream* s, size_t length, void* self)
+void AudioHardwareStreamPAOutput::paStreamWriteCB(pa_stream*, size_t, void* self)
 {
 	AudioHardwareStreamPAOutput* This = static_cast<AudioHardwareStreamPAOutput*>(self);
 
 	if (!This->m_running)
 	{
-		pa_stream_cork(This->m_stream, true, [](pa_stream*, int, void*) {}, nullptr);
+		if (pa_operation* op = pa_stream_cork(This->m_stream, true, nullptr, nullptr))
+			pa_operation_unref(op);
 		return;
 	}
 
@@ -138,15 +151,19 @@ void AudioHardwareStreamPAOutput::paStreamWriteCB(pa_stream* s, size_t length, v
 		;
 }
 
-void AudioHardwareStreamPAOutput::start()
+bool AudioHardwareStreamPAOutput::start()
 {
 	struct pa_buffer_attr battr;
 
 	// Size the server buffer in whole IOProc blocks, so that every request can be served by one.
 	const uint32_t bpf = m_hw->asbd().mBytesPerFrame;
-	uint32_t block = bpf ? (m_hw->bufferSize() / bpf) * bpf : m_bufferSize;
+	if (!bpf)
+		return false;
+	const uint32_t block = (m_hw->bufferSize() / bpf) * bpf;
 	if (!block)
-		block = m_bufferSize;
+		return false;
+	if (block > std::numeric_limits<uint32_t>::max() / (2 * kTargetBlocks))
+		return false;
 
 	battr.fragsize = uint32_t(-1);
 	battr.maxlength = block * 2 * kTargetBlocks;
@@ -163,10 +180,12 @@ void AudioHardwareStreamPAOutput::start()
 
 	pa_stream_set_write_callback(m_stream, paStreamWriteCB, this);
 
-	pa_stream_connect_playback(m_stream, static_cast<AudioHardwareImplPA*>(m_hw)->paDeviceName(), &battr, pa_stream_flags_t(PA_STREAM_INTERPOLATE_TIMING
+	const int rv = pa_stream_connect_playback(m_stream, static_cast<AudioHardwareImplPA*>(m_hw)->paDeviceName(), &battr, pa_stream_flags_t(PA_STREAM_INTERPOLATE_TIMING
                                  |PA_STREAM_ADJUST_LATENCY
-                                 |PA_STREAM_AUTO_TIMING_UPDATE) /* PA_STREAM_START_CORKED */,
+                                 |PA_STREAM_AUTO_TIMING_UPDATE),
 			nullptr, nullptr);
 
-	AudioHardwareStreamPA::start();
+	if (rv != 0)
+		return false;
+	return AudioHardwareStreamPA::start();
 }

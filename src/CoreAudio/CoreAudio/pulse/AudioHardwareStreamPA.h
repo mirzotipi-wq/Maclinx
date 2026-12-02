@@ -24,6 +24,7 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include <CoreAudio/CoreAudioTypes.h>
 #include <CoreAudio/AudioHardware.h>
 #include "AudioHardwareImplPA.h"
+#include "PAStreamStart.h"
 #include <condition_variable>
 
 class AudioHardwareStreamPA : public AudioHardwareStream
@@ -33,10 +34,13 @@ public:
 	~AudioHardwareStreamPA();
 
 	void stop(/*void(^cbDone)()*/) override;
+	bool initialized() const { return m_initialized; }
+	std::shared_ptr<PAStreamStart> startCompletion() const { return m_startCompletion; }
 protected:
 	void initialize();
-	virtual void start();
-	void transformSignedUnsigned(AudioBufferList* abl) const;
+	virtual bool start();
+	static void streamStateChanged(pa_stream* stream, void* self);
+	bool transformSignedUnsigned(AudioBufferList* abl) const;
 protected:
 	AudioDeviceIOProc m_callback;
 	void* m_clientData;
@@ -45,6 +49,8 @@ protected:
 	bool m_convertSignedUnsigned = false;
 
 	bool m_running = false;
+	bool m_initialized = false;
+	std::shared_ptr<PAStreamStart> m_startCompletion = std::make_shared<PAStreamStart>();
 };
 
 #endif /* AUDIOHARDWARESTREAMPA_H */

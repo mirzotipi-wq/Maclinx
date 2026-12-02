@@ -22,6 +22,7 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include "AudioHardwareStreamPA.h"
 #include "AudioHardwareStreamPAOutput.h"
 #include "AudioHardwareImplPADevice.h"
+#include "PAPCM.h"
 #include "PADispatchMainLoop.h"
 #include <CoreFoundation/CFBundle.h>
 #include <CoreFoundation/CFString.h>
@@ -33,6 +34,7 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include <condition_variable>
 #include <cstring>
 #include <chrono>
+#include <cmath>
 #include <unistd.h>
 #include <string>
 #include <vector>
@@ -71,6 +73,10 @@ void AudioHardwareImplPA::syncPA(void (^block)(void))
 
 OSStatus AudioHardwareImplPA::start(AudioDeviceIOProcID inProcID, AudioTimeStamp* ioRequestedStartTime, UInt32 inFlags)
 {
+	// A same-queue caller would prevent the server's readiness callback from
+	// running. Fail explicitly instead of waiting on the queue we must service.
+	if (onPAQueue())
+		return kAudioHardwareIllegalOperationError;
 	refreshFormat();
 
 	// Connect first, so that the queue exists: every change to m_streams happens on it.
@@ -84,12 +90,33 @@ OSStatus AudioHardwareImplPA::start(AudioDeviceIOProcID inProcID, AudioTimeStamp
 		return kAudioHardwareNotRunningError;
 
 	__block OSStatus result = noErr;
+	__block std::shared_ptr<PAStreamStart> completion;
 	syncPA(^{
 		result = AudioHardwareImpl::start(inProcID, ioRequestedStartTime, inFlags);
+		if (result == noErr)
+			completion = static_cast<AudioHardwareStreamPA*>(m_streams.at(inProcID).get())->startCompletion();
 	});
-	if (result == noErr)
-		ioStateChanged();
-	return result;
+	if (result != noErr)
+		return result;
+
+	// pa_stream_connect_* returns before the server has accepted the stream.
+	// Keep only the independent completion token while waiting: another thread
+	// can stop and delete the stream, or start a replacement with the same ID.
+	if (completion->wait(std::chrono::seconds(10)) != PAStreamStart::Result::Ready)
+	{
+		syncPA(^{
+			auto it = m_streams.find(inProcID);
+			if (it != m_streams.end()
+				&& static_cast<AudioHardwareStreamPA*>(it->second.get())->startCompletion() == completion)
+			{
+				it->second->stop();
+				m_streams.erase(it);
+			}
+		});
+		return kAudioHardwareNotRunningError;
+	}
+	ioStateChanged();
+	return noErr;
 }
 
 OSStatus AudioHardwareImplPA::stop(AudioDeviceIOProcID inProcID)
@@ -547,7 +574,7 @@ OSStatus AudioHardwareImplPA::setPropertyData(const AudioObjectPropertyAddress* 
 	return AudioHardwareImpl::setPropertyData(inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData);
 }
 
-AudioHardwareStream* AudioHardwareImplPA::createStream(AudioDeviceIOProc callback, void* clientData)
+AudioHardwareStream* AudioHardwareImplPA::createStream(AudioDeviceIOProc, void*)
 {
 	// Must be called on a subclass instance
 	return nullptr;
@@ -693,62 +720,68 @@ void AudioHardwareImplPA::getPAContext(void (^cb)(pa_context*))
 
 pa_sample_spec AudioHardwareImplPA::paSampleSpecForASBD(const AudioStreamBasicDescription& asbd, bool* convertSignedUnsigned)
 {
+	pa_sample_spec spec = { PA_SAMPLE_INVALID, 0, 0 };
+	if (convertSignedUnsigned)
+		*convertSignedUnsigned = false;
+
+	// PA uses integral rates and an 8-bit channel count. Validate before
+	// narrowing, including NaN/infinity, rather than accepting a truncated ASBD.
+	if (asbd.mFormatID != kAudioFormatLinearPCM || !std::isfinite(asbd.mSampleRate)
+		|| asbd.mSampleRate < 1 || asbd.mSampleRate > PA_RATE_MAX
+		|| std::floor(asbd.mSampleRate) != asbd.mSampleRate
+		|| !asbd.mChannelsPerFrame || asbd.mChannelsPerFrame > PA_CHANNELS_MAX
+		|| asbd.mFramesPerPacket != 1 || asbd.mBytesPerPacket != asbd.mBytesPerFrame
+		|| asbd.mReserved != 0)
+		return spec;
+
+	const UInt32 supportedFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsSignedInteger
+		| kAudioFormatFlagIsBigEndian | kAudioFormatFlagIsPacked | kAudioFormatFlagIsAlignedHigh
+		| kAudioFormatFlagIsNonMixable | kAudioFormatFlagsAreAllClear;
+	if (asbd.mFormatFlags & ~supportedFlags)
+		return spec; // Planar and fractional fixed-point layouts need another conversion path.
+	if ((asbd.mFormatFlags & kAudioFormatFlagsAreAllClear)
+		&& asbd.mFormatFlags != kAudioFormatFlagsAreAllClear)
+		return spec;
+
 	const bool isFloat = asbd.mFormatFlags & kAudioFormatFlagIsFloat;
 	const bool isSigned = asbd.mFormatFlags & kAudioFormatFlagIsSignedInteger;
 	const bool isBE = asbd.mFormatFlags & kAudioFormatFlagIsBigEndian;
-	
-	pa_sample_spec spec;
-	
-	spec.rate = asbd.mSampleRate;
-	spec.channels = asbd.mChannelsPerFrame;
-	spec.format = PA_SAMPLE_INVALID;
+	if (isFloat && isSigned)
+		return spec;
+	PAPCMLayout layout;
+	if (!PAPCMGetLayout(asbd.mBitsPerChannel, asbd.mBytesPerFrame, asbd.mChannelsPerFrame,
+		isFloat, asbd.mFormatFlags & kAudioFormatFlagIsPacked,
+		asbd.mFormatFlags & kAudioFormatFlagIsAlignedHigh, &layout))
+		return spec;
 
-	if (convertSignedUnsigned)
-		*convertSignedUnsigned = false;
-	
-	if (asbd.mFormatID == kAudioFormatLinearPCM)
+	spec.rate = static_cast<uint32_t>(asbd.mSampleRate);
+	spec.channels = static_cast<uint8_t>(asbd.mChannelsPerFrame);
+	if (isFloat)
+		spec.format = isBE ? PA_SAMPLE_FLOAT32BE : PA_SAMPLE_FLOAT32LE;
+	else
 	{
-		if (isFloat)
-			spec.format = isBE ? PA_SAMPLE_FLOAT32BE : PA_SAMPLE_FLOAT32LE;
-		else
+		switch (layout.bitsPerSample)
 		{
-			switch (asbd.mBitsPerChannel)
-			{
-				case 8:
-					if (convertSignedUnsigned)
-						*convertSignedUnsigned = isSigned;
-					spec.format = PA_SAMPLE_U8;
-					break;
-				case 16:
-					if (convertSignedUnsigned)
-						*convertSignedUnsigned = !isSigned;
-					
-					spec.format = isBE ? PA_SAMPLE_S16BE : PA_SAMPLE_S16LE;
-					break;
-				case 24:
-					if (convertSignedUnsigned)
-						*convertSignedUnsigned = !isSigned;
-					
-					if (asbd.mFormatFlags & kAudioFormatFlagIsPacked)
-						spec.format = isBE ? PA_SAMPLE_S24BE : PA_SAMPLE_S24LE;
-					else
-						spec.format = isBE ? PA_SAMPLE_S24_32BE : PA_SAMPLE_S24_32LE;
-					break;
-				case 32:
-					if (convertSignedUnsigned)
-						*convertSignedUnsigned = !isSigned;
-					
-					spec.format = isBE ? PA_SAMPLE_S32BE : PA_SAMPLE_S32LE;
-					break;
-			}
+			case 8: spec.format = PA_SAMPLE_U8; break;
+			case 16: spec.format = isBE ? PA_SAMPLE_S16BE : PA_SAMPLE_S16LE; break;
+			case 24:
+				if (layout.bytesPerSample == 3)
+					spec.format = isBE ? PA_SAMPLE_S24BE : PA_SAMPLE_S24LE;
+				else
+					spec.format = isBE ? PA_SAMPLE_S24_32BE : PA_SAMPLE_S24_32LE;
+				break;
+			case 32: spec.format = isBE ? PA_SAMPLE_S32BE : PA_SAMPLE_S32LE; break;
 		}
+		if (convertSignedUnsigned)
+			*convertSignedUnsigned = layout.bitsPerSample == 8 ? isSigned : !isSigned;
 	}
-	
 	return spec;
 }
 
 bool AudioHardwareImplPA::validateFormat(const AudioStreamBasicDescription* asbd) const
 {
+	if (!asbd)
+		return false;
 	pa_sample_spec spec = paSampleSpecForASBD(*asbd);
 	return pa_sample_spec_valid(&spec);
 }
@@ -774,7 +807,7 @@ std::vector<AudioObjectID> AudioHardwareImplPA::allDeviceIds() const
 // pointers, not blocks, so (as with paContextStateCB above) we Block_copy() the
 // block into the opaque userdata pointer and have a small static function
 // forward the call.
-static void paSinkInfoListCB(pa_context* c, const pa_sink_info* i, int eol, void* userdata)
+static void paSinkInfoListCB(pa_context*, const pa_sink_info* i, int eol, void* userdata)
 {
 	void (^cb)(const pa_sink_info*, int) = (void (^)(const pa_sink_info*, int)) userdata;
 	cb(i, eol);
@@ -782,7 +815,7 @@ static void paSinkInfoListCB(pa_context* c, const pa_sink_info* i, int eol, void
 		Block_release(cb);
 }
 
-static void paSourceInfoListCB(pa_context* c, const pa_source_info* i, int eol, void* userdata)
+static void paSourceInfoListCB(pa_context*, const pa_source_info* i, int eol, void* userdata)
 {
 	void (^cb)(const pa_source_info*, int) = (void (^)(const pa_source_info*, int)) userdata;
 	cb(i, eol);
@@ -790,7 +823,7 @@ static void paSourceInfoListCB(pa_context* c, const pa_source_info* i, int eol, 
 		Block_release(cb);
 }
 
-static void paSubscribeCB(pa_context* c, pa_subscription_event_type_t t, uint32_t idx, void* userdata)
+static void paSubscribeCB(pa_context*, pa_subscription_event_type_t t, uint32_t, void* userdata)
 {
 	AudioHardwareImplPA* self = static_cast<AudioHardwareImplPA*>(userdata);
 	unsigned facility = t & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;

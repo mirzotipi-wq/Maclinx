@@ -54,7 +54,7 @@ private:
 private:
 	dispatch_queue_t m_queue;
 	dispatch_group_t m_sources;
-	pa_mainloop_api m_api = {0};
+	pa_mainloop_api m_api = {};
 	bool m_suspended = true;
 };
 

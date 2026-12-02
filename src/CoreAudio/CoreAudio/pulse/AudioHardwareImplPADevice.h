@@ -43,7 +43,7 @@ public:
 	OSStatus isPropertySettable(const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable) override;
 
 	OSStatus addPropertyListener(const AudioObjectPropertyAddress* inAddress,
-		AudioObjectPropertyListenerProc inListener, void* inClientData) override;
+		AudioObjectPropertyListenerProc inListener, void* inClientData, std::shared_ptr<void> owner = {}) override;
 
 	const char* paDeviceName() const override { return m_paName.c_str(); }
 	bool isInputDevice() const override { return m_isInput; }

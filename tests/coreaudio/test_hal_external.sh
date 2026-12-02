@@ -6,14 +6,21 @@ set -u
 BIN=$(cd "${1:?usage: test_hal_external.sh <bin-dir> <arch>}" && pwd)
 ARCH=${2:?usage: test_hal_external.sh <bin-dir> <arch>}
 HERE=$(cd "$(dirname "$0")" && pwd)
-TMP=$(mktemp -d)
+TMP=$(mktemp -d) || exit 1
+FIXTURE_OWNER=$TMP
+fixture_attempted=0
 cleanup() {
-	"$HERE/fixture-hal.sh" down
+	local status=$?
+	trap - EXIT
+	if [ "$fixture_attempted" -eq 1 ]; then
+		"$HERE/fixture-hal.sh" down "$FIXTURE_OWNER" || status=1
+	fi
 	rm -rf "$TMP"
+	exit "$status"
 }
 trap cleanup EXIT
-"$HERE/fixture-hal.sh" down
-"$HERE/fixture-hal.sh" up >/dev/null || exit 1
+fixture_attempted=1
+"$HERE/fixture-hal.sh" up "$FIXTURE_OWNER" >/dev/null || exit 1
 
 timeout -s KILL 90 darling shell "/Volumes/SystemRoot$BIN/test_hal_external_$ARCH" </dev/null > "$TMP/out.txt" 2>&1 &
 TEST=$!

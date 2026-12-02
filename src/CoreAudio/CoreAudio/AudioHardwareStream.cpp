@@ -36,5 +36,5 @@ AudioHardwareStream::AudioHardwareStream(AudioHardwareImpl* hw, bool needBuffer)
 
 AudioHardwareStream::~AudioHardwareStream()
 {
-	delete m_buffer;
+	delete[] m_buffer;
 }

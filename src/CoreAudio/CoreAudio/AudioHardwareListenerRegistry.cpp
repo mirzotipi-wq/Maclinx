@@ -21,9 +21,9 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include "AudioHardwareListenerRegistry.h"
 #include <algorithm>
 
-void AudioHardwareListenerRegistry::add(uint32_t selector, void* proc, void* context)
+void AudioHardwareListenerRegistry::add(uint32_t selector, void* proc, void* context, std::shared_ptr<void> owner)
 {
-	add(selector, kScopeWildcard, kElementWildcard, proc, context);
+	add(selector, kScopeWildcard, kElementWildcard, proc, context, std::move(owner));
 }
 
 void AudioHardwareListenerRegistry::remove(uint32_t selector, void* proc, void* context)
@@ -31,23 +31,35 @@ void AudioHardwareListenerRegistry::remove(uint32_t selector, void* proc, void* 
 	remove(selector, kScopeWildcard, kElementWildcard, proc, context);
 }
 
-void AudioHardwareListenerRegistry::add(uint32_t selector, uint32_t scope, uint32_t element, void* proc, void* context)
+void AudioHardwareListenerRegistry::add(uint32_t selector, uint32_t scope, uint32_t element, void* proc, void* context,
+	std::shared_ptr<void> owner)
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
-	m_listeners[selector].push_back({proc, context, scope, element});
+	m_listeners[selector].push_back({proc, context, scope, element, std::move(owner)});
 }
 
 void AudioHardwareListenerRegistry::remove(uint32_t selector, uint32_t scope, uint32_t element, void* proc, void* context)
 {
-	std::lock_guard<std::mutex> lock(m_mutex);
-	auto it = m_listeners.find(selector);
-	if (it == m_listeners.end())
-		return;
-
-	auto& entries = it->second;
-	entries.erase(std::remove_if(entries.begin(), entries.end(), [&](const Entry& e) {
-		return e.proc == proc && e.context == context && e.scope == scope && e.element == element;
-	}), entries.end());
+	std::list<Entry> retired;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		auto it = m_listeners.find(selector);
+		if (it == m_listeners.end())
+			return;
+		auto& entries = it->second;
+		for (auto entry = entries.begin(); entry != entries.end(); )
+		{
+			auto current = entry++;
+			if (current->proc == proc && current->context == context
+				&& current->scope == scope && current->element == element)
+				retired.splice(retired.end(), entries, current);
+		}
+		if (it->second.empty())
+			m_listeners.erase(it);
+	}
+	// Releasing a copied block can destroy captured objects and reenter the HAL.
+	// Splicing needs no allocation. Drop retired owners only after releasing the
+	// registry mutex, even under memory pressure while removing a registration.
 }
 
 void AudioHardwareListenerRegistry::fire(uint32_t selector, const std::function<void(void*, void*)>& cb) const
@@ -65,7 +77,7 @@ void AudioHardwareListenerRegistry::fire(uint32_t selector, uint32_t scope, uint
 		auto it = m_listeners.find(selector);
 		if (it == m_listeners.end())
 			return;
-		entries = it->second;
+		entries.assign(it->second.begin(), it->second.end());
 	}
 
 	for (const Entry& e : entries)

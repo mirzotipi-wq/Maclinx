@@ -12,18 +12,19 @@ the Free Software Foundation, either version 3 of the License, or
 #include "AudioHardwareStreamPW.h"
 #include "AudioHardwareImplPW.h"
 #include "PWConfig.h"
+#include "PWContracts.h"
 #include <CoreAudio/HostTime.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <system_error>
 
 namespace {
 // A pump iteration serves a few buffers before yielding, so no single IOProc
 // can starve the other streams of a device.
 const int kMaxBuffersPerWake = 8;
 const int kIdleWaitMilliseconds = 2;
-const uint32_t kMaxBlockFrames = 4096;
 
 void fillTimeStamp(AudioTimeStamp& stamp, uint64_t hostTime, double sampleTime)
 {
@@ -43,13 +44,14 @@ AudioHardwareStreamPW::AudioHardwareStreamPW(AudioHardwareImplPW* hw,
 , m_callback(callback)
 , m_clientData(clientData)
 , m_capture(capture)
-, m_frameBytes(hw->asbd().mBytesPerFrame ? hw->asbd().mBytesPerFrame
-		: hw->asbd().mChannelsPerFrame * sizeof(float))
-, m_channels(hw->asbd().mChannelsPerFrame ? hw->asbd().mChannelsPerFrame : 2)
-, m_rate(hw->asbd().mSampleRate > 0 ? hw->asbd().mSampleRate : 44100.0)
+, m_frameBytes(hw->asbd().mBytesPerFrame)
+, m_channels(hw->asbd().mChannelsPerFrame)
+, m_blockFrames(0)
+, m_rate(hw->asbd().mSampleRate)
 {
 	darling_pw_stream_config config;
-	if (!PWStreamConfigForASBD(hw->asbd(), capture, role, &config))
+	if (!PWStreamConfigForASBD(hw->asbd(), capture, role, &config)
+		|| !PWBufferFramesForBytes(hw->bufferSize(), m_frameBytes, &m_blockFrames))
 		return;
 
 	darling_pw_stream_events events{};
@@ -74,8 +76,27 @@ AudioHardwareStreamPW::AudioHardwareStreamPW(AudioHardwareImplPW* hw,
 		m_stream = nullptr;
 		return;
 	}
+}
+
+bool AudioHardwareStreamPW::startPump()
+{
+	if (!valid())
+		return false;
+	// The pump first takes this lock, so it cannot reach an IOProc before the
+	// thread member is assigned. No virtual calls run during base construction.
+	std::lock_guard<std::mutex> lock(m_wakeMutex);
+	m_frames.store(m_hw->softwareFramePosition(), std::memory_order_relaxed);
 	m_running.store(true, std::memory_order_relaxed);
-	m_thread = std::thread([this] { pump(); });
+	try
+	{
+		m_thread = std::thread([this] { pump(); });
+	}
+	catch (const std::system_error&)
+	{
+		m_running.store(false, std::memory_order_relaxed);
+		return false;
+	}
+	return true;
 }
 
 AudioHardwareStreamPW::~AudioHardwareStreamPW()
@@ -88,23 +109,30 @@ AudioHardwareStreamPW::~AudioHardwareStreamPW()
 	}
 }
 
-void AudioHardwareStreamPW::stop()
+void AudioHardwareStreamPW::requestStop()
 {
 	if (m_running.exchange(false, std::memory_order_relaxed))
 		wake();
+}
+
+void AudioHardwareStreamPW::stop()
+{
+	requestStop();
+	// An IOProc may stop its own stream. Joining the current thread would
+	// deadlock; the device defers deletion until the callback has returned.
+	if (isPumpThread())
+		return;
+	if (m_thread.joinable())
+		m_thread.join();
 	if (m_stream)
 		darling_pw_stream_set_active(m_stream, 0);
-	// An IOProc may stop its own stream. Joining the current thread would
-	// deadlock; the device defers deletion of such a stream to another queue.
-	if (m_thread.joinable() && m_thread.get_id() != std::this_thread::get_id())
-		m_thread.join();
 }
 
 void AudioHardwareStreamPW::wake()
 {
 	{
 		std::lock_guard<std::mutex> lock(m_wakeMutex);
-		++m_pending;
+		m_pending = true;
 	}
 	m_wake.notify_all();
 }
@@ -116,10 +144,16 @@ void AudioHardwareStreamPW::onStateChanged(void* userData, int)
 
 uint32_t AudioHardwareStreamPW::blockFrames() const
 {
-	if (!m_frameBytes)
-		return 1;
-	const uint32_t frames = m_hw->bufferSize() / m_frameBytes;
-	return std::min(std::max(frames, uint32_t(1)), kMaxBlockFrames);
+	return m_blockFrames;
+}
+
+uint64_t AudioHardwareStreamPW::advanceFrames(uint32_t frames)
+{
+	const uint64_t previous = frameCount();
+	const uint64_t endpoint = PWAdvanceFramePosition(previous, frames);
+	m_frames.store(endpoint, std::memory_order_relaxed);
+	m_hw->publishSampleClock(endpoint);
+	return previous;
 }
 
 AudioHardwareStreamPW::Timestamps AudioHardwareStreamPW::timestamps(uint64_t frameCount,
@@ -174,12 +208,12 @@ void AudioHardwareStreamPW::pump()
 		{
 			// Serve whatever PipeWire has ready each time the process event fires,
 			// and at least every few milliseconds in case the event was reported
-			// while the previous batch was being served. The event is counted under
+			// while the previous batch was being served. Pending work is marked under
 			// the mutex so that a wake-up cannot fall between the check and the wait.
 			std::unique_lock<std::mutex> lock(m_wakeMutex);
 			m_wake.wait_for(lock, std::chrono::milliseconds(kIdleWaitMilliseconds),
-				[this] { return m_pending > 0 || !running(); });
-			m_pending = 0;
+				[this] { return m_pending || !running(); });
+			m_pending = false;
 		}
 
 		if (darling_pw_stream_lock(m_stream) == 0)

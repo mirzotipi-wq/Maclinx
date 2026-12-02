@@ -23,11 +23,15 @@
 // With a queue the block is dispatched asynchronously; without one it is called directly.
 
 #include <CoreAudio/AudioHardware.h>
+#include "AudioObjectListenerInternal.h"
 #include <dispatch/dispatch.h>
 #include <Block.h>
 #include <stdlib.h>
 #include <string.h>
 #include <mutex>
+#include <atomic>
+#include <algorithm>
+#include <memory>
 #include <vector>
 
 namespace
@@ -40,10 +44,26 @@ struct BlockRegistration
 	dispatch_queue_t queue;
 	AudioObjectPropertyListenerBlock block; // the copy this registration owns
 	AudioObjectPropertyListenerBlock given; // the pointer the caller passed, only compared, never called
+	std::atomic<bool> removed{false};
+
+	BlockRegistration(AudioObjectID obj, const AudioObjectPropertyAddress& addr,
+		dispatch_queue_t target, AudioObjectPropertyListenerBlock listener)
+		: object(obj), address(addr), queue(target), block(Block_copy(listener)), given(listener)
+	{
+		if (queue)
+			dispatch_retain(queue);
+	}
+	~BlockRegistration()
+	{
+		if (queue)
+			dispatch_release(queue);
+		if (block)
+			Block_release(block);
+	}
 };
 
 std::mutex g_registrationsLock;
-std::vector<BlockRegistration*> g_registrations;
+std::vector<std::shared_ptr<BlockRegistration>> g_registrations;
 
 bool sameAddress(const AudioObjectPropertyAddress& a, const AudioObjectPropertyAddress& b)
 {
@@ -53,6 +73,11 @@ bool sameAddress(const AudioObjectPropertyAddress& a, const AudioObjectPropertyA
 OSStatus deliverToBlock(AudioObjectID, UInt32 count, const AudioObjectPropertyAddress* addresses, void* clientData)
 {
 	BlockRegistration* registration = static_cast<BlockRegistration*>(clientData);
+	// The function-listener snapshot owns registration throughout this callback.
+	// Removal cancels deliveries that have not entered the user's block yet;
+	// a delivery already executing or submitted to a queue may still finish.
+	if (registration->removed.load(std::memory_order_acquire))
+		return noErr;
 	AudioObjectPropertyListenerBlock block = registration->block;
 
 	if (registration->queue == nullptr)
@@ -62,11 +87,14 @@ OSStatus deliverToBlock(AudioObjectID, UInt32 count, const AudioObjectPropertyAd
 	}
 
 	// The addresses are only valid during this call, but the block runs later.
-	size_t size = count * sizeof(AudioObjectPropertyAddress);
+	size_t size;
+	if ((count && !addresses) || __builtin_mul_overflow(size_t(count), sizeof(AudioObjectPropertyAddress), &size))
+		return kAudioHardwareIllegalOperationError;
 	AudioObjectPropertyAddress* copy = static_cast<AudioObjectPropertyAddress*>(malloc(size ? size : 1));
 	if (copy == nullptr)
 		return kAudioHardwareUnspecifiedError;
-	memcpy(copy, addresses, size);
+	if (size)
+		memcpy(copy, addresses, size);
 
 	// The dispatched block retains the listener block, so removing the registration while a
 	// delivery is queued is safe.
@@ -85,23 +113,42 @@ OSStatus AudioObjectAddPropertyListenerBlock(AudioObjectID inObjectID, const Aud
 	if (inAddress == nullptr || inListener == nullptr)
 		return kAudioHardwareIllegalOperationError;
 
-	BlockRegistration* registration = new BlockRegistration{inObjectID, *inAddress, inDispatchQueue, Block_copy(inListener), inListener};
-	if (inDispatchQueue != nullptr)
-		dispatch_retain(inDispatchQueue);
-
-	OSStatus status = AudioObjectAddPropertyListener(inObjectID, inAddress, deliverToBlock, registration);
-	if (status != noErr)
+	std::shared_ptr<BlockRegistration> registration;
+	try
 	{
-		if (inDispatchQueue != nullptr)
-			dispatch_release(inDispatchQueue);
-		Block_release(registration->block);
-		delete registration;
-		return status;
+		registration = std::make_shared<BlockRegistration>(inObjectID, *inAddress, inDispatchQueue, inListener);
+		if (!registration->block)
+			return kAudioHardwareUnspecifiedError;
+		// Publish before registering: a synchronous/reentrant removal can then
+		// identify this exact registration, including while add is still pending.
+		std::lock_guard<std::mutex> guard(g_registrationsLock);
+		g_registrations.push_back(registration);
 	}
+	catch (const std::bad_alloc&) { return kAudioHardwareUnspecifiedError; }
 
-	std::lock_guard<std::mutex> guard(g_registrationsLock);
-	g_registrations.push_back(registration);
-	return noErr;
+	OSStatus status;
+	try
+	{
+		status = AudioObjectAddPropertyListenerOwned(inObjectID, inAddress, deliverToBlock,
+			registration.get(), registration);
+	}
+	catch (const std::bad_alloc&) { status = kAudioHardwareUnspecifiedError; }
+	bool canceled;
+	{
+		std::lock_guard<std::mutex> guard(g_registrationsLock);
+		canceled = registration->removed.load(std::memory_order_relaxed);
+		if (status != noErr || canceled)
+		{
+			registration->removed.store(true, std::memory_order_release);
+			g_registrations.erase(std::remove(g_registrations.begin(), g_registrations.end(), registration),
+				g_registrations.end());
+		}
+	}
+	// A removal that raced the pending add may have reached the function
+	// registry first. Remove again after add completes, using unique identity.
+	if (status == noErr && canceled)
+		status = AudioObjectRemovePropertyListener(inObjectID, inAddress, deliverToBlock, registration.get());
+	return status;
 }
 
 OSStatus AudioObjectRemovePropertyListenerBlock(AudioObjectID inObjectID, const AudioObjectPropertyAddress* inAddress,
@@ -110,7 +157,7 @@ OSStatus AudioObjectRemovePropertyListenerBlock(AudioObjectID inObjectID, const 
 	if (inAddress == nullptr || inListener == nullptr)
 		return kAudioHardwareIllegalOperationError;
 
-	BlockRegistration* registration = nullptr;
+	std::shared_ptr<BlockRegistration> registration;
 	{
 		std::lock_guard<std::mutex> guard(g_registrationsLock);
 		for (auto it = g_registrations.begin(); it != g_registrations.end(); ++it)
@@ -121,6 +168,7 @@ OSStatus AudioObjectRemovePropertyListenerBlock(AudioObjectID inObjectID, const 
 				&& (*it)->queue == inDispatchQueue && ((*it)->given == inListener || (*it)->block == inListener))
 			{
 				registration = *it;
+				registration->removed.store(true, std::memory_order_release);
 				g_registrations.erase(it);
 				break;
 			}
@@ -133,10 +181,5 @@ OSStatus AudioObjectRemovePropertyListenerBlock(AudioObjectID inObjectID, const 
 	if (registration == nullptr)
 		return noErr;
 
-	OSStatus status = AudioObjectRemovePropertyListener(inObjectID, inAddress, deliverToBlock, registration);
-	if (registration->queue != nullptr)
-		dispatch_release(registration->queue);
-	Block_release(registration->block);
-	delete registration;
-	return status;
+	return AudioObjectRemovePropertyListener(inObjectID, inAddress, deliverToBlock, registration.get());
 }

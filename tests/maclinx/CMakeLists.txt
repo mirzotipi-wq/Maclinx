@@ -72,14 +72,21 @@ foreach(name AURingBuffer MixerSum)
         "${AUDIO}/CoreAudioComponent/${name}.cpp")
     maclinx_instrument(audio_${name})
 endforeach()
-foreach(name PADeviceInfo PADeviceRegistry)
+foreach(name PADeviceInfo PADeviceRegistry PAPCM)
     maclinx_test(audio_${name} "${AUDIO}/CoreAudio/pulse/tests/${name}Test.cpp"
         "${AUDIO}/CoreAudio/pulse/${name}.cpp")
     maclinx_instrument(audio_${name})
 endforeach()
+maclinx_test(audio_PAStreamStart "${AUDIO}/CoreAudio/pulse/tests/PAStreamStartTest.cpp")
+maclinx_instrument(audio_PAStreamStart)
+maclinx_test(audio_PWContracts "${AUDIO}/CoreAudio/pipewire/tests/PWContractsTest.cpp")
+maclinx_instrument(audio_PWContracts)
 maclinx_test(audio_listener_registry "${AUDIO}/CoreAudio/tests/AudioHardwareListenerRegistryTest.cpp"
     "${AUDIO}/CoreAudio/AudioHardwareListenerRegistry.cpp")
 maclinx_instrument(audio_listener_registry)
+maclinx_test(audio_listener_allocation "${AUDIO}/CoreAudio/tests/AudioHardwareListenerAllocationTest.cpp"
+    "${AUDIO}/CoreAudio/AudioHardwareListenerRegistry.cpp")
+maclinx_instrument(audio_listener_allocation)
 
 set(VDSP "${MACLINX_ROOT}/src/frameworks/Accelerate/vecLib/vDSP")
 maclinx_test(vdsp_contracts "${VDSP}/tests/vDSPTest.c" "${VDSP}/src/arith.c"

@@ -47,7 +47,7 @@ public:
 		const void* inQualifierData, UInt32 inDataSize, const void* inData);
 	
 	virtual OSStatus addPropertyListener(const AudioObjectPropertyAddress* inAddress,
-		AudioObjectPropertyListenerProc inListener, void* inClientData);
+		AudioObjectPropertyListenerProc inListener, void* inClientData, std::shared_ptr<void> owner = {});
 	
 	virtual OSStatus removePropertyListener(const AudioObjectPropertyAddress* inAddress,
 		AudioObjectPropertyListenerProc inListener, void* inClientData);
@@ -92,7 +92,7 @@ private:
 	static OSStatus getPropertyString(CFStringRef str, UInt32* ioDataSize, void* outData);
 protected:
 	virtual AudioHardwareStream* createStream(AudioDeviceIOProc callback, void* clientData) = 0;
-	virtual bool validateFormat(const AudioStreamBasicDescription* absd) const { return true; }
+	virtual bool validateFormat(const AudioStreamBasicDescription*) const { return true; }
 protected:
 	AudioObjectID m_myId;
 	std::mutex m_procMutex;
