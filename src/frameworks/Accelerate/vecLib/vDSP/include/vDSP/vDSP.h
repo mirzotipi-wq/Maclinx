@@ -21,6 +21,10 @@
 #ifndef _vDSP_H_
 #define _vDSP_H_
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef unsigned long vDSP_Length;
 typedef long vDSP_Stride;
 
@@ -33,6 +37,16 @@ typedef struct DSPSplitComplex {
 	float* realp;
 	float* imagp;
 } DSPSplitComplex;
+
+typedef struct DSPDoubleComplex {
+    double real;
+    double imag;
+} DSPDoubleComplex;
+
+typedef struct DSPDoubleSplitComplex {
+    double* realp;
+    double* imagp;
+} DSPDoubleSplitComplex;
 
 typedef int FFTDirection;
 typedef int FFTRadix;
@@ -48,7 +62,14 @@ enum {
 	kFFTRadix5 = 2,
 };
 
+enum {
+    vDSP_HALF_WINDOW = 1,
+    vDSP_HANN_DENORM = 0,
+    vDSP_HANN_NORM = 2,
+};
+
 typedef struct OpaqueFFTSetup* FFTSetup;
+typedef struct OpaqueFFTSetupD* FFTSetupD;
 
 void vDSP_vadd(const float* __A, vDSP_Stride __IA, const float* __B, vDSP_Stride __IB, float* __C, vDSP_Stride __IC, vDSP_Length __N);
 void vDSP_vsub(const float* __B, vDSP_Stride __IB, const float* __A, vDSP_Stride __IA, float* __C, vDSP_Stride __IC, vDSP_Length __N);
@@ -123,6 +144,21 @@ FFTSetup vDSP_create_fftsetup(vDSP_Length __Log2n, FFTRadix __Radix);
 void vDSP_destroy_fftsetup(FFTSetup __setup);
 void vDSP_fft_zrip(FFTSetup __Setup, const DSPSplitComplex* __C, vDSP_Stride __IC, vDSP_Length __Log2N, FFTDirection __Direction);
 
+/* Periodic windows; the half flag writes ceil(N/2) values. */
+void vDSP_hann_window(float* __C, vDSP_Length __N, int __Flag);
+void vDSP_hann_windowD(double* __C, vDSP_Length __N, int __Flag);
+void vDSP_hamm_window(float* __C, vDSP_Length __N, int __Flag);
+void vDSP_hamm_windowD(double* __C, vDSP_Length __N, int __Flag);
+void vDSP_blkman_window(float* __C, vDSP_Length __N, int __Flag);
+void vDSP_blkman_windowD(double* __C, vDSP_Length __N, int __Flag);
+
+FFTSetupD vDSP_create_fftsetupD(vDSP_Length __Log2n, FFTRadix __Radix);
+void vDSP_destroy_fftsetupD(FFTSetupD __Setup);
+void vDSP_fft_zip(FFTSetup __Setup, const DSPSplitComplex* __C, vDSP_Stride __IC, vDSP_Length __Log2N, FFTDirection __Direction);
+void vDSP_fft_zipD(FFTSetupD __Setup, const DSPDoubleSplitComplex* __C, vDSP_Stride __IC, vDSP_Length __Log2N, FFTDirection __Direction);
+void vDSP_fft_zop(FFTSetup __Setup, const DSPSplitComplex* __A, vDSP_Stride __IA, const DSPSplitComplex* __C, vDSP_Stride __IC, vDSP_Length __Log2N, FFTDirection __Direction);
+void vDSP_fft_zopD(FFTSetupD __Setup, const DSPDoubleSplitComplex* __A, vDSP_Stride __IA, const DSPDoubleSplitComplex* __C, vDSP_Stride __IC, vDSP_Length __Log2N, FFTDirection __Direction);
+
 void* vDSP_DCT_CreateSetup(void);
 void* vDSP_DCT_Execute(void);
 void* vDSP_DFT_CreateSetup(void);
@@ -160,14 +196,10 @@ void* vDSP_biquadm_SetCoefficientsDouble(void);
 void* vDSP_biquadm_SetCoefficientsSingle(void);
 void* vDSP_biquadm_SetTargetsDouble(void);
 void* vDSP_biquadm_SetTargetsSingle(void);
-void* vDSP_blkman_window(void);
-void* vDSP_blkman_windowD(void);
 void* vDSP_convD(void);
-void* vDSP_create_fftsetupD(void);
 void* vDSP_ctozD(void);
 void* vDSP_desamp(void);
 void* vDSP_desampD(void);
-void* vDSP_destroy_fftsetupD(void);
 void* vDSP_distancesq(void);
 void* vDSP_distancesqD(void);
 void* vDSP_dotpr2(void);
@@ -200,12 +232,8 @@ void* vDSP_fft3_zop(void);
 void* vDSP_fft3_zopD(void);
 void* vDSP_fft5_zop(void);
 void* vDSP_fft5_zopD(void);
-void* vDSP_fft_zip(void);
-void* vDSP_fft_zipD(void);
 void* vDSP_fft_zipt(void);
 void* vDSP_fft_ziptD(void);
-void* vDSP_fft_zop(void);
-void* vDSP_fft_zopD(void);
 void* vDSP_fft_zopt(void);
 void* vDSP_fft_zoptD(void);
 void* vDSP_fft_zripD(void);
@@ -231,10 +259,6 @@ void* vDSP_fftm_zrop(void);
 void* vDSP_fftm_zropD(void);
 void* vDSP_fftm_zropt(void);
 void* vDSP_fftm_zroptD(void);
-void* vDSP_hamm_window(void);
-void* vDSP_hamm_windowD(void);
-void* vDSP_hann_window(void);
-void* vDSP_hann_windowD(void);
 void* vDSP_imgfir(void);
 void* vDSP_imgfirD(void);
 void* vDSP_maxmgvD(void);
@@ -507,5 +531,9 @@ void* vDSP_zvsub(void);
 void* vDSP_zvsubD(void);
 void* vDSP_zvzsml(void);
 void* vDSP_zvzsmlD(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

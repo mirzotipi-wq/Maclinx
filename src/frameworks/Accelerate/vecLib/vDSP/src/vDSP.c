@@ -251,17 +251,7 @@ void* vDSP_biquadm_SetTargetsSingle(void)
     return NULL;
 }
 
-void* vDSP_blkman_window(void)
-{
-    if (verbose) puts("STUB: vDSP_blkman_window called");
-    return NULL;
-}
 
-void* vDSP_blkman_windowD(void)
-{
-    if (verbose) puts("STUB: vDSP_blkman_windowD called");
-    return NULL;
-}
 
 /*
 void* vDSP_conv(void)
@@ -285,11 +275,6 @@ void* vDSP_create_fftsetup(void)
 }
 */
 
-void* vDSP_create_fftsetupD(void)
-{
-    if (verbose) puts("STUB: vDSP_create_fftsetupD called");
-    return NULL;
-}
 
 /*
 void* vDSP_ctoz(void)
@@ -341,11 +326,6 @@ void* vDSP_destroy_fftsetup(void)
 }
 */
 
-void* vDSP_destroy_fftsetupD(void)
-{
-    if (verbose) puts("STUB: vDSP_destroy_fftsetupD called");
-    return NULL;
-}
 
 void* vDSP_distancesq(void)
 {
@@ -555,17 +535,7 @@ void* vDSP_fft5_zopD(void)
     return NULL;
 }
 
-void* vDSP_fft_zip(void)
-{
-    if (verbose) puts("STUB: vDSP_fft_zip called");
-    return NULL;
-}
 
-void* vDSP_fft_zipD(void)
-{
-    if (verbose) puts("STUB: vDSP_fft_zipD called");
-    return NULL;
-}
 
 void* vDSP_fft_zipt(void)
 {
@@ -579,17 +549,7 @@ void* vDSP_fft_ziptD(void)
     return NULL;
 }
 
-void* vDSP_fft_zop(void)
-{
-    if (verbose) puts("STUB: vDSP_fft_zop called");
-    return NULL;
-}
 
-void* vDSP_fft_zopD(void)
-{
-    if (verbose) puts("STUB: vDSP_fft_zopD called");
-    return NULL;
-}
 
 void* vDSP_fft_zopt(void)
 {
@@ -749,29 +709,9 @@ void* vDSP_fftm_zroptD(void)
     return NULL;
 }
 
-void* vDSP_hamm_window(void)
-{
-    if (verbose) puts("STUB: vDSP_hamm_window called");
-    return NULL;
-}
 
-void* vDSP_hamm_windowD(void)
-{
-    if (verbose) puts("STUB: vDSP_hamm_windowD called");
-    return NULL;
-}
 
-void* vDSP_hann_window(void)
-{
-    if (verbose) puts("STUB: vDSP_hann_window called");
-    return NULL;
-}
 
-void* vDSP_hann_windowD(void)
-{
-    if (verbose) puts("STUB: vDSP_hann_windowD called");
-    return NULL;
-}
 
 void* vDSP_imgfir(void)
 {

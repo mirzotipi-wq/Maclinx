@@ -169,6 +169,32 @@ five Studio sources strictly compile and link. No GPU, display, guest callback
 or pixel-rendering result is implied. [Wave 08](waves/WAVE_08.md) records exact
 scope, source hashes, failed dependencies and reproducible commands.
 
+The published Wave08 head `9508defcf26b5d2c3ed07f433272955f0c43f7d0`
+subsequently passed the complete [Linux contract workflow](https://github.com/mirzotipi-wq/Maclinx/actions/runs/46789057497):
+all27 host entries, original Mach-O fixture build/inspection and inventory
+validation. The versioned Ubuntu linker discovery correction is therefore
+verified on the actual CI runner. The separate older full Darling run completed
+source/DSC packaging while its DEB build was still running at this observation;
+no completed full-package result is inferred from the fast lane.
+
+## Wave09 numerical and media integration
+
+All30 integrated host entries pass with the configured sanitizer subset.
+The151 Python tests also pass with the actual signer/checker regression enabled
+after correcting a local tool path. Actual vDSP source passes141295 spectral
+checks and the inherited numerical driver. Actual CoreMedia rational units
+pass24724 checks; the same driver records4749 baseline failures. These counts
+are repeated numerical/boundary assertions, not numbers of supported APIs.
+
+All8 current vDSP production units strictly compile and link to a real Mach-O
+dylib; all32 current AudioToolbox units compile and link with inherited warnings
+retained. C/C++ public Accelerate umbrella clients link against the current
+vDSP replacement through real re-export libraries. Current-source timing and
+selected20-source AV reader/asset/composition/time executables also link.
+The latter excludes old AVFoundation class definitions and retains real lower
+AVFAudio, media and FFmpeg dependencies. No guest API assertion ran.
+See [Wave09](waves/WAVE_09.md) and its exact build/source evidence.
+
 The integrated host lane now has 27 passing CTest entries, including 151 Python
 tests. The real signing/checker regression is enabled locally. GitHub's Ubuntu
 run at `856fe179` independently passed all 25 then-published host entries with

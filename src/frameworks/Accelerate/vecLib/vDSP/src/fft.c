@@ -20,6 +20,7 @@
 #include <vDSP/vDSP.h>
 #include <math.h>
 #include <stdlib.h>
+#include "checked_span.h"
 
 struct OpaqueFFTSetup
 {
@@ -54,7 +55,7 @@ FFTSetup vDSP_create_fftsetup(vDSP_Length __Log2n, FFTRadix __Radix)
 
 	for (size_t k = 0; k < count; k++)
 	{
-		const double angle = -2.0 * M_PI * (double) k / (double) size;
+		const double angle = -6.283185307179586476925286766559 * (double) k / (double) size;
 		setup->twiddleReal[k] = (float) cos(angle);
 		setup->twiddleImag[k] = (float) sin(angle);
 	}
@@ -194,4 +195,52 @@ void vDSP_fft_zrip(FFTSetup __Setup, const DSPSplitComplex* __C, vDSP_Stride __I
 
 		complexFFT(__Setup, re, im, s, __Log2N - 1, kFFTDirection_Inverse);
 	}
+}
+
+
+// Complex transforms use the existing radix-2 engine without the real packing
+// or factor of two. An inverse remains unscaled, so a round trip multiplies by N.
+void vDSP_fft_zip(FFTSetup setup, const DSPSplitComplex* data,
+                  vDSP_Stride stride, vDSP_Length log2Length,
+                  FFTDirection direction)
+{
+    struct vdspSpan spans[2];
+    if (!setup || !data || log2Length > setup->log2n ||
+        !vdspFFTDirectionValid(direction) ||
+        !vdspSplitSpans(data->realp, data->imagp, stride,
+                        (size_t)1 << log2Length, sizeof(float), spans))
+        return;
+    complexFFT(setup, data->realp, data->imagp, stride, log2Length, direction);
+}
+
+void vDSP_fft_zop(FFTSetup setup, const DSPSplitComplex* input,
+                  vDSP_Stride inputStride, const DSPSplitComplex* output,
+                  vDSP_Stride outputStride, vDSP_Length log2Length,
+                  FFTDirection direction)
+{
+    struct vdspSpan inSpans[2], outSpans[2];
+    if (!setup || !input || !output || log2Length > setup->log2n ||
+        !vdspFFTDirectionValid(direction))
+        return;
+    const size_t length = (size_t)1 << log2Length;
+    if (!vdspSplitSpans(input->realp, input->imagp, inputStride, length,
+                        sizeof(float), inSpans) ||
+        !vdspSplitSpans(output->realp, output->imagp, outputStride, length,
+                        sizeof(float), outSpans))
+        return;
+    if (input->realp == output->realp && input->imagp == output->imagp &&
+        inputStride == outputStride) {
+        complexFFT(setup, output->realp, output->imagp, outputStride,
+                   log2Length, direction);
+        return;
+    }
+    // Partial/shared-backing aliases are outside this out-of-place subset.
+    if (!vdspSplitRangesDisjoint(inSpans, outSpans))
+        return;
+    for (size_t i = 0; i < length; ++i) {
+        output->realp[(long)i * outputStride] = input->realp[(long)i * inputStride];
+        output->imagp[(long)i * outputStride] = input->imagp[(long)i * inputStride];
+    }
+    complexFFT(setup, output->realp, output->imagp, outputStride,
+               log2Length, direction);
 }

@@ -39,6 +39,8 @@ CMTimeMapping;
 
 #pragma pack(pop)
 
+extern const CMTimeMapping kCMTimeMappingInvalid;
+
 CMTimeMapping CMTimeMappingMake(CMTimeRange source, CMTimeRange target);
 CMTimeMapping CMTimeMappingMakeEmpty(CMTimeRange target);
 

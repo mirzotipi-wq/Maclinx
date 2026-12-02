@@ -44,8 +44,8 @@ private:
 	void allocateBuffers();
 	void initEncoder();
 	
-	bool feedDecoder(AudioConverterComplexInputDataProc dataProc, void* opaque, AVFrame* srcaudio);
-	bool feedEncoder();
+	bool feedDecoder(AudioConverterComplexInputDataProc dataProc, void* opaque, AVFrame* srcaudio, OSStatus& inputError);
+	bool feedEncoder(bool allowPartialPCM);
 	void drainDecoder();
 	int resample(const uint8_t** input, int samples);
 private:

@@ -19,14 +19,20 @@
 
 #include <CoreMedia/CMTimeMapping.h>
 
+const CMTimeMapping kCMTimeMappingInvalid = { 0 };
+
 CMTimeMapping CMTimeMappingMake(CMTimeRange source, CMTimeRange target)
 {
+	if (source.duration.epoch != 0 || target.duration.epoch != 0)
+		return kCMTimeMappingInvalid;
 	CMTimeMapping mapping = { source, target };
 	return mapping;
 }
 
 CMTimeMapping CMTimeMappingMakeEmpty(CMTimeRange target)
 {
+	if (target.duration.epoch != 0)
+		return kCMTimeMappingInvalid;
 	CMTimeMapping mapping = { kCMTimeRangeInvalid, target };
 	return mapping;
 }

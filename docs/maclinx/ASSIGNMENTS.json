@@ -848,87 +848,107 @@
       "id": "WP081",
       "wave": 9,
       "title": "Accelerate umbrella and C++ ABI",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "Typed public Accelerate umbrella exposes the actual vDSP header; C/C++ ABI clients compile/link, unmangled C imports inspected."
     },
     {
       "id": "WP082",
       "wave": 9,
       "title": "Window function contracts",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "Original float/double Hann, Hamming and Blackman windows pass independent formula/bounds/half-length cases; guest execution pending."
     },
     {
       "id": "WP083",
       "wave": 9,
       "title": "Complex FFT forward and inverse",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "Float/double split-complex radix2 forward/inverse in-place/out-of-place FFTs pass numerical oracle and round-trip cases."
     },
     {
       "id": "WP084",
       "wave": 9,
       "title": "Independent DFT and stride oracles",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "Independent DFT driver passes141295 checks; separate reviewed explicit-byte-span oracle passes169344 layouts under sanitizers."
     },
     {
       "id": "WP085",
       "wave": 9,
       "title": "Vector arithmetic/conversion edge cases",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-inherited-subset",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "Inherited arithmetic/conversion/reduction/realFFT regressions still pass; broader vector, convolution, correlation and resampling coverage remains unqualified."
     },
     {
       "id": "WP086",
       "wave": 9,
       "title": "vForce/BLAS/LAPACK ABI backlog",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "inspected-blocked-implementation",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "vForce/BLAS/LAPACK generic declarations remain stubbed; typed C/Fortran integer/complex ABI and numerical backend work explicitly prioritized."
     },
     {
       "id": "WP087",
       "wave": 9,
       "title": "CoreMedia rational timing contracts",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-abi-linked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "Actual portable CoreMedia time units pass24724 oracle assertions; baseline fails4749; x86/i386 SDK and current-source link pass."
     },
     {
       "id": "WP088",
       "wave": 9,
       "title": "AVFoundation PCM extraction contracts",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "compiled-linked-guest-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "Requested interleaved PCM routes through AVAudioFormat/AudioConverter; callback errors/short output corrected; original WAV/FLAC API contracts compile/link, not run."
     },
     {
       "id": "WP089",
       "wave": 9,
       "title": "Numerical sanitizers and integration",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "validated-host-links-scoped",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "30 integrated native entries pass;151 Python tests pass including corrected real signer; complete vDSP/AudioToolbox and scoped media links succeed."
     },
     {
       "id": "WP090",
       "wave": 9,
       "title": "DSP/media evidence and next priorities",
-      "status": "in-progress",
-      "evidence": [],
-      "outcome": ""
+      "status": "reviewed-with-explicit-limits",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_09.md"
+      ],
+      "outcome": "Independent numerical/ABI/ownership review closed, source identities saved, runtime/fullframework/hardware blockers carried to Studio integration."
     },
     {
       "id": "WP091",
       "wave": 10,
       "title": "Studio reference workload packaging",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -936,7 +956,7 @@
       "id": "WP092",
       "wave": 10,
       "title": "Original AU/MIDI/offline PCM pipeline",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -944,7 +964,7 @@
       "id": "WP093",
       "wave": 10,
       "title": "Mach-O compile/link and runtime stages",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -952,7 +972,7 @@
       "id": "WP094",
       "wave": 10,
       "title": "Document reload and export validation",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -960,7 +980,7 @@
       "id": "WP095",
       "wave": 10,
       "title": "Integrated Linux test execution",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -968,7 +988,7 @@
       "id": "WP096",
       "wave": 10,
       "title": "Independent review and regression correction",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -976,7 +996,7 @@
       "id": "WP097",
       "wave": 10,
       "title": "Capability evidence and priority refresh",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -984,7 +1004,7 @@
       "id": "WP098",
       "wave": 10,
       "title": "Ten-wave/100-assignment reconciliation",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -992,7 +1012,7 @@
       "id": "WP099",
       "wave": 10,
       "title": "Provenance, limitations and durable handoff",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     },
@@ -1000,7 +1020,7 @@
       "id": "WP100",
       "wave": 10,
       "title": "Coherent commits and default-branch publication",
-      "status": "pending",
+      "status": "in-progress",
       "evidence": [],
       "outcome": ""
     }

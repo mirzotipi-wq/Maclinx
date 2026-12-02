@@ -1,0 +1,225 @@
+/* Original public-contract checks and independent rational arithmetic oracle.
+ * The oracle uses compiler 128-bit integers; production uses portable limbs.
+ * Native execution excludes CF serialization, and is not guest ABI evidence. */
+#include <CoreMedia/CMTimeMapping.h>
+#include <inttypes.h>
+#include <limits.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+_Static_assert(sizeof(CMTime)==24, "CMTime size");
+_Static_assert(_Alignof(CMTime)==4, "CMTime alignment");
+_Static_assert(offsetof(CMTime,timescale)==8 && offsetof(CMTime,flags)==12 && offsetof(CMTime,epoch)==16,
+               "CMTime fields");
+_Static_assert(sizeof(CMTimeRange)==48 && sizeof(CMTimeMapping)==96, "time aggregates");
+
+static unsigned checks, failures;
+static void check(int ok,const char *name)
+{
+    ++checks;
+    if (!ok) {
+        if (failures<40) fprintf(stderr,"FAIL coremedia-time.%s\n",name);
+        ++failures;
+    }
+}
+static void equal_time(CMTime actual,CMTime expected,const char *name)
+{
+    int ok=actual.value==expected.value && actual.timescale==expected.timescale &&
+           actual.flags==expected.flags && actual.epoch==expected.epoch;
+    if (!ok && failures<40)
+        fprintf(stderr,"  %s actual={%" PRId64 ",%" PRId32 ",%" PRIu32 ",%" PRId64
+                "} expected={%" PRId64 ",%" PRId32 ",%" PRIu32 ",%" PRId64 "}\n",name,
+                actual.value,actual.timescale,(uint32_t)actual.flags,actual.epoch,
+                expected.value,expected.timescale,(uint32_t)expected.flags,expected.epoch);
+    check(ok,name);
+}
+static int same_value(CMTime actual,CMTime expected)
+{
+    return CMTIME_IS_NUMERIC(actual) && CMTIME_IS_NUMERIC(expected) &&
+        actual.epoch==expected.epoch &&
+        (__int128)actual.value*expected.timescale==(__int128)expected.value*actual.timescale;
+}
+static int64_t gcd(int64_t a,int64_t b)
+{
+    while (b) { int64_t r=a%b; a=b; b=r; }
+    return a;
+}
+static __int128 rounded(__int128 numerator,int64_t denominator,unsigned method,int up)
+{
+    __int128 q=numerator/denominator, rem=numerator%denominator;
+    int negative=numerator<0;
+    __int128 magnitude=rem<0 ? -rem : rem;
+    int away=0;
+    if (magnitude) {
+        switch (method) {
+            case kCMTimeRoundingMethod_RoundHalfAwayFromZero: away=magnitude*2>=denominator; break;
+            case kCMTimeRoundingMethod_RoundTowardZero: break;
+            case kCMTimeRoundingMethod_RoundAwayFromZero: away=1; break;
+            case kCMTimeRoundingMethod_QuickTime: away=up || (negative && q==0); break;
+            case kCMTimeRoundingMethod_RoundTowardPositiveInfinity: away=!negative; break;
+            case kCMTimeRoundingMethod_RoundTowardNegativeInfinity: away=negative; break;
+        }
+    }
+    return q+(away ? (negative ? -1 : 1) : 0);
+}
+static CMTime rational_result(__int128 numerator,int64_t denominator,int32_t scale,
+                              int64_t epoch,CMTimeFlags carried)
+{
+    for (;scale>0;scale/=2) {
+        __int128 n=numerator*scale;
+        __int128 q=rounded(n,denominator,kCMTimeRoundingMethod_Default,0);
+        if (q<INT64_MIN || q>INT64_MAX) continue;
+        CMTime result={(int64_t)q,scale,kCMTimeFlags_Valid|carried,epoch};
+        if (n%denominator) result.flags|=kCMTimeFlags_HasBeenRounded;
+        return result;
+    }
+    return numerator<0 ? kCMTimeNegativeInfinity : kCMTimePositiveInfinity;
+}
+static CMTime oracle_sum(CMTime a,CMTime b,int subtract)
+{
+    int64_t epoch=a.epoch==b.epoch ? 0 : (a.epoch==0 ? b.epoch : a.epoch);
+    if (a.epoch && b.epoch && a.epoch!=b.epoch) return kCMTimeInvalid;
+    int64_t denominator=(int64_t)a.timescale*b.timescale;
+    int64_t lcm=denominator/gcd(a.timescale,b.timescale);
+    int32_t scale=lcm>INT32_MAX ? INT32_MAX : (int32_t)lcm;
+    __int128 n=(__int128)a.value*b.timescale+
+        (subtract ? -(__int128)b.value*a.timescale : (__int128)b.value*a.timescale);
+    return rational_result(n,denominator,scale,epoch,(a.flags|b.flags)&kCMTimeFlags_HasBeenRounded);
+}
+static CMTime oracle_product(CMTime a,int32_t factor)
+{
+    return rational_result((__int128)a.value*factor,a.timescale,a.timescale,a.epoch,
+                           a.flags&kCMTimeFlags_HasBeenRounded);
+}
+static void focused(void)
+{
+    CMTime min=CMTimeMake(INT64_MIN,1), max=CMTimeMake(INT64_MAX,2);
+    equal_time(CMTimeSubtract(min,min),kCMTimeZero,"subtract_min_cancels");
+    equal_time(CMTimeAdd(max,CMTimeMake(1,2)),CMTimeMake(INT64_C(4611686018427387904),1),
+               "sum_rounded_after_carry");
+    equal_time(CMTimeAdd(CMTimeMake(INT64_MAX,1),CMTimeMake(-INT64_MAX,2)),max,
+               "sum_cancellation_before_overflow");
+    equal_time(CMTimeMultiply(max,2),CMTimeMake(INT64_MAX,1),"multiply_before_rescale");
+    equal_time(CMTimeAdd(CMTimeMake(1,50000),CMTimeMake(1,50001)),
+               oracle_sum(CMTimeMake(1,50000),CMTimeMake(1,50001),0),"large_lcm_max_timescale");
+    equal_time(CMTimeMakeWithSeconds(-9223372036854775808.0,1),min,"seconds_negative_limit");
+    // The unsigned quotient is UINT64_MAX with remainder 3/4. Its rounding
+    // carry must report overflow instead of wrapping the magnitude to zero.
+    equal_time(CMTimeConvertScale(CMTimeMake(INT64_C(8198552921648689607),4),9,
+               kCMTimeRoundingMethod_Default),kCMTimePositiveInfinity,"convert_rounding_carry_overflow");
+    equal_time(CMTimeConvertScale(CMTimeMake(-INT64_C(8198552921648689607),4),9,
+               kCMTimeRoundingMethod_Default),kCMTimeNegativeInfinity,"convert_negative_rounding_carry_overflow");
+    check(same_value(CMTimeAbsoluteValue(CMTimeMake(INT64_MIN,2)),
+                     CMTimeMake(INT64_C(4611686018427387904),1)),"absolute_negative_limit");
+}
+static void numeric_oracle(void)
+{
+    const int64_t values[]={0,1,-1,INT64_MAX,INT64_MIN,INT64_MAX-1,INT64_MIN+1,
+                            INT64_C(12345678901234567),-INT64_C(12345678901234567)};
+    const int32_t scales[]={1,2,3,600,48000,50000,50001,INT32_MAX,INT32_MAX-1};
+    const int32_t factors[]={0,1,-1,2,-3,INT32_MAX,INT32_MIN};
+    for (size_t i=0;i<sizeof(values)/sizeof(*values);++i)
+        for (size_t s=0;s<sizeof(scales)/sizeof(*scales);++s) {
+            CMTime a=CMTimeMake(values[i],scales[s]);
+            if (i%2) a.flags|=kCMTimeFlags_HasBeenRounded;
+            for (size_t f=0;f<sizeof(factors)/sizeof(*factors);++f)
+                equal_time(CMTimeMultiply(a,factors[f]),oracle_product(a,factors[f]),"oracle.multiply");
+            for (size_t j=0;j<sizeof(values)/sizeof(*values);++j)
+                for (size_t t=0;t<sizeof(scales)/sizeof(*scales);++t) {
+                    CMTime b=CMTimeMake(values[j],scales[t]);
+                    equal_time(CMTimeAdd(a,b),oracle_sum(a,b,0),"oracle.add");
+                    equal_time(CMTimeSubtract(a,b),oracle_sum(a,b,1),"oracle.subtract");
+                    __int128 cross=(__int128)a.value*b.timescale-(__int128)b.value*a.timescale;
+                    check(CMTimeCompare(a,b)==(cross<0 ? -1 : cross>0),"oracle.compare");
+                }
+            for (size_t t=0;t<sizeof(scales)/sizeof(*scales);++t)
+                for (unsigned method=1;method<=6;++method) {
+                    __int128 n=(__int128)a.value*scales[t];
+                    __int128 q=rounded(n,a.timescale,method,scales[t]>a.timescale);
+                    CMTime expected;
+                    if (q<INT64_MIN || q>INT64_MAX) expected=n<0 ? kCMTimeNegativeInfinity : kCMTimePositiveInfinity;
+                    else {
+                        expected=(CMTime){(int64_t)q,scales[t],a.flags,0};
+                        if (n%a.timescale) expected.flags|=kCMTimeFlags_HasBeenRounded;
+                    }
+                    equal_time(CMTimeConvertScale(a,scales[t],method),expected,"oracle.rounding");
+                }
+        }
+}
+static void special_values(void)
+{
+    CMTime order[]={kCMTimeNegativeInfinity,CMTimeMake(-1,1),kCMTimeZero,
+        CMTimeMake(1,1),kCMTimeIndefinite,kCMTimePositiveInfinity,kCMTimeInvalid};
+    for (size_t i=0;i<sizeof(order)/sizeof(*order);++i)
+        for (size_t j=0;j<sizeof(order)/sizeof(*order);++j)
+            check(CMTimeCompare(order[i],order[j])==(i<j ? -1 : i>j),"special.total_order");
+    equal_time(CMTimeAdd(kCMTimePositiveInfinity,kCMTimeNegativeInfinity),kCMTimeInvalid,"special.opposite_infinity");
+    equal_time(CMTimeSubtract(kCMTimeNegativeInfinity,kCMTimeNegativeInfinity),kCMTimeInvalid,"special.same_infinity_subtract");
+    equal_time(CMTimeAdd(kCMTimePositiveInfinity,kCMTimeIndefinite),kCMTimePositiveInfinity,"special.infinity_precedes_indefinite");
+    equal_time(CMTimeAdd(kCMTimeInvalid,kCMTimePositiveInfinity),kCMTimeInvalid,"special.invalid_precedes_infinity");
+    equal_time(CMTimeMultiply(kCMTimePositiveInfinity,-2),kCMTimeNegativeInfinity,"special.multiply_sign");
+    equal_time(CMTimeMultiply(kCMTimeIndefinite,2),kCMTimeIndefinite,"special.indefinite_product");
+    check(isnan(CMTimeGetSeconds(kCMTimeInvalid)) && isnan(CMTimeGetSeconds(kCMTimeIndefinite)),"special.nan_seconds");
+    check(isinf(CMTimeGetSeconds(kCMTimePositiveInfinity)) && CMTimeGetSeconds(kCMTimeNegativeInfinity)<0,
+          "special.infinite_seconds");
+    equal_time(CMTimeMake(1,0),kCMTimeInvalid,"invalid.zero_scale");
+    equal_time(CMTimeMake(1,-1),kCMTimeInvalid,"invalid.negative_scale");
+    equal_time(CMTimeMakeWithSeconds(-0.0,600),CMTimeMake(0,600),"seconds.signed_zero_integer_value");
+    check(!signbit(CMTimeGetSeconds(CMTimeMakeWithSeconds(-0.0,600))),"seconds.integer_zero_is_positive");
+    equal_time(CMTimeMakeWithSeconds(9223372036854775808.0,1),kCMTimePositiveInfinity,"seconds.positive_overflow");
+    equal_time(CMTimeMakeWithSeconds(-9223372036854775808.0,2),
+               CMTimeMake(INT64_MIN,1),"seconds.negative_limit_reduced_scale");
+    CMTime a=CMTimeMakeWithEpoch(2,3,7),b=CMTimeMakeWithEpoch(4,3,7);
+    equal_time(CMTimeAdd(a,b),CMTimeMake(6,3),"epoch.same_epoch_sum_duration");
+    equal_time(CMTimeSubtract(b,a),CMTimeMake(2,3),"epoch.same_epoch_difference_duration");
+    equal_time(CMTimeAdd(a,CMTimeMake(1,3)),CMTimeMakeWithEpoch(3,3,7),"epoch.duration_offset");
+    equal_time(CMTimeAdd(a,CMTimeMakeWithEpoch(4,3,8)),kCMTimeInvalid,"epoch.incompatible_sum");
+    check(CMTimeCompare(CMTimeMakeWithEpoch(INT64_MIN,1,8),a)>0,"epoch.precedes_value");
+}
+static void ranges_and_mappings(void)
+{
+    CMTimeRange range=CMTimeRangeMake(CMTimeMake(2,1),CMTimeMake(3,1));
+    check(CMTimeRangeContainsTime(range,CMTimeMake(2,1)),"range.includes_start");
+    check(CMTimeRangeContainsTime(range,CMTimeMake(9,2)),"range.includes_fraction");
+    check(!CMTimeRangeContainsTime(range,CMTimeMake(5,1)),"range.excludes_end");
+    equal_time(CMTimeClampToRange(CMTimeMake(7,1),range),CMTimeMake(5,1),"range.clamp_after_end");
+    equal_time(CMTimeClampToRange(CMTimeMake(-1,1),range),CMTimeMake(2,1),"range.clamp_before_start");
+    equal_time(CMTimeClampToRange(CMTimeMake(7,1),kCMTimeRangeZero),kCMTimeInvalid,"range.empty_clamp_invalid");
+    CMTimeRange negative=CMTimeRangeMake(CMTimeMake(3,1),CMTimeMake(-1,1));
+    equal_time(CMTimeRangeGetEnd(negative),kCMTimeInvalid,"range.negative_duration_invalid");
+    check(!CMTimeRangeContainsTimeRange(range,negative),"range.negative_cannot_be_contained");
+    CMTimeRange overlap=CMTimeRangeMake(CMTimeMake(4,1),CMTimeMake(2,1));
+    CMTimeRange intersection=CMTimeRangeGetIntersection(range,overlap);
+    equal_time(intersection.start,CMTimeMake(4,1),"range.intersection_start");
+    equal_time(intersection.duration,CMTimeMake(1,1),"range.intersection_duration");
+    CMTimeRange united=CMTimeRangeGetUnion(range,overlap);
+    equal_time(united.start,CMTimeMake(2,1),"range.union_start");
+    equal_time(united.duration,CMTimeMake(4,1),"range.union_duration");
+    CMTimeRange e1=CMTimeRangeMake(CMTimeMakeWithEpoch(2,1,7),CMTimeMake(3,1));
+    CMTimeRange e2=CMTimeRangeMake(CMTimeMakeWithEpoch(3,1,8),CMTimeMake(1,1));
+    equal_time(CMTimeRangeGetEnd(e1),CMTimeMakeWithEpoch(5,1,7),"range.end_preserves_epoch");
+    check(!CMTimeRangeContainsTime(e1,CMTimeMakeWithEpoch(3,1,8)),"range.excludes_other_epoch");
+    check(!CMTIME_IS_VALID(CMTimeRangeGetUnion(e1,e2).duration),"range.union_rejects_epochs");
+    check(!CMTIME_IS_VALID(CMTimeRangeGetIntersection(e1,e2).duration),"range.intersection_rejects_epochs");
+    check(!CMTIME_IS_VALID(CMTimeRangeFromTimeToTime(e1.start,e2.start).duration),"range.construction_rejects_epochs");
+    check(!CMTIME_IS_VALID(CMTimeRangeGetIntersection(range,kCMTimeRangeInvalid).start),"range.intersection_invalid_propagates");
+    CMTimeRange badEpoch=range; badEpoch.duration.epoch=4;
+    CMTimeMapping mapping=CMTimeMappingMake(badEpoch,range);
+    check(!CMTIME_IS_VALID(mapping.target.start),"mapping.source_duration_epoch_invalid");
+    mapping=CMTimeMappingMake(range,badEpoch);
+    check(!CMTIME_IS_VALID(mapping.target.start),"mapping.target_duration_epoch_invalid");
+    mapping=CMTimeMappingMake(range,overlap);
+    check(CMTimeRangeEqual(mapping.source,range) && CMTimeRangeEqual(mapping.target,overlap),"mapping.preserves_ranges");
+    mapping=CMTimeMappingMakeEmpty(range);
+    check(!CMTIME_IS_VALID(mapping.source.start) && CMTimeRangeEqual(mapping.target,range),"mapping.empty_source");
+    mapping=CMTimeMappingMakeEmpty(badEpoch);
+    check(!CMTIME_IS_VALID(mapping.target.start),"mapping.empty_target_epoch_invalid");
+}
+int main(void)
+{
+    focused(); special_values(); ranges_and_mappings(); numeric_oracle();
+    printf("%s coremedia-time assertions=%u failures=%u\n",failures ? "FAIL" : "PASS",checks,failures);
+    return failures ? 1 : 0;
+}

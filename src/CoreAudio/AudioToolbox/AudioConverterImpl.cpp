@@ -587,6 +587,7 @@ OSStatus AudioConverter::fillComplex(AudioConverterComplexInputDataProc dataProc
 	UInt32* ioOutputDataPacketSize, AudioBufferList *outOutputData, AudioStreamPacketDescription* outPacketDescription)
 {
 	AVFrame* srcaudio;
+	OSStatus inputError = noErr;
 
 	if (m_pcm)
 		return m_pcm->fillComplex(AudioConverterRef(this), dataProc, opaque, ioOutputDataPacketSize, outOutputData, outPacketDescription);
@@ -641,15 +642,19 @@ OSStatus AudioConverter::fillComplex(AudioConverterComplexInputDataProc dataProc
 				}
 				else
 				{
-					while (!feedEncoder())
+					while (!feedEncoder(inputError != noErr))
 					{
+						if (inputError != noErr)
+							goto end;
 						if (m_inputEnded)
 						{
 							if (m_encoderDraining)
 								goto end;
 						}
-						else if (!feedDecoder(dataProc, opaque, srcaudio))
+						else if (!feedDecoder(dataProc, opaque, srcaudio, inputError))
 						{
+							if (inputError != noErr)
+								continue; // Return ready PCM, including a short final chunk, without declaring EOF.
 							if (!m_inputEnded)
 								goto end;
 							drainDecoder();
@@ -671,6 +676,8 @@ end:
 	catch (const std::exception& e)
 	{
 		std::cerr << "AudioConverter::fillComplex(): Exception: " << e.what();
+		if (ioOutputDataPacketSize && m_destinationFormat.mBytesPerPacket && outOutputData->mNumberBuffers == 1)
+			*ioOutputDataPacketSize = outOutputData->mBuffers[0].mDataByteSize / m_destinationFormat.mBytesPerPacket;
 #ifdef HAVE_AV_FRAME_ALLOC
 		av_frame_free(&srcaudio);
 #else
@@ -681,6 +688,8 @@ end:
 	catch (OSStatus err)
 	{
 		std::cerr << "AudioConverter::fillComplex(): OSStatus error: " << err;
+		if (ioOutputDataPacketSize && m_destinationFormat.mBytesPerPacket && outOutputData->mNumberBuffers == 1)
+			*ioOutputDataPacketSize = outOutputData->mBuffers[0].mDataByteSize / m_destinationFormat.mBytesPerPacket;
 #ifdef HAVE_AV_FRAME_ALLOC
 		av_frame_free(&srcaudio);
 #else
@@ -689,10 +698,10 @@ end:
 		return err;
 	}
 	
-	return noErr;
+	return inputError;
 }
 
-bool AudioConverter::feedDecoder(AudioConverterComplexInputDataProc dataProc, void* opaque, AVFrame* srcaudio)
+bool AudioConverter::feedDecoder(AudioConverterComplexInputDataProc dataProc, void* opaque, AVFrame* srcaudio, OSStatus& inputError)
 {
 	int gotFrame, err;
 	
@@ -704,9 +713,12 @@ bool AudioConverter::feedDecoder(AudioConverterComplexInputDataProc dataProc, vo
 			UInt32 numDataPackets = 0;
 			OSStatus err = feedInput(dataProc, opaque, numDataPackets);
 
-			// The documentation says that this may be a temporary condition
-			if (err != noErr)
+			// Temporary exhaustion is distinct from successful end-of-stream.
+			// FillComplexBuffer must return the callback's status and pending output.
+			if (err != noErr) {
+				inputError = err;
 				return false;
+			}
 
 			if (!m_avpkt.size) // numDataPackets cannot be trusted
 			{
@@ -832,7 +844,7 @@ int AudioConverter::resample(const uint8_t** input, int samples)
 	return got;
 }
 
-bool AudioConverter::feedEncoder()
+bool AudioConverter::feedEncoder(bool allowPartialPCM)
 {
 	int gotFrame = 0, err;
 	if (!m_resampler)
@@ -863,7 +875,10 @@ bool AudioConverter::feedEncoder()
 	m_avpktOut.size = 0;
 	m_avpktOutUsed = 0;
 
-	if (m_inputEnded && m_audioFramePrebuf.size() > 0 && m_audioFramePrebuf.size() < requiredBytes)
+	// A temporary callback error still permits already-converted PCM to be
+	// delivered. It must not flush the decoder/resampler or terminate the stream.
+	const bool partialPCM = allowPartialPCM && m_destinationFormat.mFormatID == kAudioFormatLinearPCM;
+	if ((m_inputEnded || partialPCM) && m_audioFramePrebuf.size() > 0 && m_audioFramePrebuf.size() < requiredBytes)
 		requiredBytes = m_audioFramePrebuf.size();
 
 	if (m_inputEnded && m_audioFramePrebuf.size() == 0)

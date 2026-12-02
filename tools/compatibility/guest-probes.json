@@ -302,6 +302,54 @@
           "-Wno-error=unused-parameter"
         ]
       }
+    },
+    "accelerate-umbrella-c": {
+      "sources": [
+        "tests/maclinx/accelerate/umbrella_contract.c"
+      ],
+      "frameworks": [
+        "Accelerate"
+      ],
+      "success_marker": "PASS accelerate-umbrella"
+    },
+    "accelerate-umbrella-cpp": {
+      "sources": [
+        "tests/maclinx/accelerate/umbrella_contract.cpp"
+      ],
+      "frameworks": [
+        "Accelerate"
+      ],
+      "success_marker": "PASS accelerate-umbrella"
+    },
+    "coremedia-time-current-source": {
+      "sources": [
+        "tests/maclinx/coremedia/time_contracts.c",
+        "src/frameworks/CoreMedia/src/CMTime.c",
+        "src/frameworks/CoreMedia/src/CMTimeRange.c",
+        "src/frameworks/CoreMedia/src/CMTimeMapping.c"
+      ],
+      "frameworks": [
+        "CoreFoundation"
+      ],
+      "link_flags": [
+        "-dead_strip"
+      ],
+      "success_marker": "PASS coremedia-time"
+    },
+    "av-reader-pcm": {
+      "sources": [
+        "tests/maclinx/avfoundation/reader_pcm_contracts.m"
+      ],
+      "frameworks": [
+        "AVFoundation",
+        "Foundation",
+        "AudioToolbox",
+        "CoreMedia"
+      ],
+      "libraries": [
+        "objc"
+      ],
+      "success_marker": "PASS reader-pcm-contracts checks="
     }
   }
 }

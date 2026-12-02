@@ -26,7 +26,6 @@ void vDSP_maxmgv(const float *__A, vDSP_Stride __IA, float *__C, vDSP_Length __N
 
 	if (__N != 1)
 	{
-		#pragma clang loop vectorize(enable)
 		for (vDSP_Length i = 0; i < __N; i++)
 		{
 			if (*__C < fabsf(__A[i * __IA]))
@@ -35,7 +34,6 @@ void vDSP_maxmgv(const float *__A, vDSP_Stride __IA, float *__C, vDSP_Length __N
 	}
 	else
 	{
-		#pragma clang loop vectorize(enable)
 		for (vDSP_Length i = 0; i < __N; i++)
 		{
 			if (*__C < fabsf(__A[i]))

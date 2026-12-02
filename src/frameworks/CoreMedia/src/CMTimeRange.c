@@ -29,6 +29,15 @@ const CMTimeRange kCMTimeRangeInvalid = {
 	.duration = { .value = 0, .timescale = 0, .flags = 0, .epoch = 0 },
 };
 
+static bool valid_range(CMTimeRange range)
+{
+	return CMTIME_IS_VALID(range.start) && CMTIME_IS_VALID(range.duration) &&
+		range.duration.epoch == 0 && range.duration.value >= 0 &&
+		!CMTIME_IS_NEGATIVE_INFINITY(range.duration) &&
+		(!CMTIME_IS_NUMERIC(range.start) || range.start.timescale > 0) &&
+		(!CMTIME_IS_NUMERIC(range.duration) || range.duration.timescale > 0);
+}
+
 CMTimeRange CMTimeRangeMake(CMTime start, CMTime duration)
 {
 	CMTimeRange r = { .start = start, .duration = duration };
@@ -37,28 +46,41 @@ CMTimeRange CMTimeRangeMake(CMTime start, CMTime duration)
 
 CMTime CMTimeRangeGetEnd(CMTimeRange range)
 {
+	if (!valid_range(range))
+		return kCMTimeInvalid;
 	return CMTimeAdd(range.start, range.duration);
 }
 
 CMTimeRange CMTimeRangeFromTimeToTime(CMTime start, CMTime end)
 {
 	// An end before the start, or a time that is not valid, gives the invalid range.
-	if (!(start.flags & kCMTimeFlags_Valid) || !(end.flags & kCMTimeFlags_Valid) || CMTimeCompare(end, start) < 0)
+	if (!(start.flags & kCMTimeFlags_Valid) || !(end.flags & kCMTimeFlags_Valid) ||
+		start.epoch != end.epoch || CMTimeCompare(end, start) < 0)
 		return kCMTimeRangeInvalid;
 	return CMTimeRangeMake(start, CMTimeSubtract(end, start));
 }
 
 CMTimeRange CMTimeRangeGetUnion(CMTimeRange range, CMTimeRange otherRange)
 {
+	if (!valid_range(range) || !valid_range(otherRange) || range.start.epoch != otherRange.start.epoch)
+		return kCMTimeRangeInvalid;
 	CMTime start = CMTimeMinimum(range.start, otherRange.start);
-	CMTime end = CMTimeMaximum(CMTimeRangeGetEnd(range), CMTimeRangeGetEnd(otherRange));
+	CMTime end1 = CMTimeRangeGetEnd(range), end2 = CMTimeRangeGetEnd(otherRange);
+	if (CMTIME_IS_INVALID(end1) || CMTIME_IS_INVALID(end2))
+		return kCMTimeRangeInvalid;
+	CMTime end = CMTimeMaximum(end1, end2);
 	return CMTimeRangeMake(start, CMTimeSubtract(end, start));
 }
 
 CMTimeRange CMTimeRangeGetIntersection(CMTimeRange range, CMTimeRange otherRange)
 {
+	if (!valid_range(range) || !valid_range(otherRange) || range.start.epoch != otherRange.start.epoch)
+		return kCMTimeRangeInvalid;
 	CMTime start = CMTimeMaximum(range.start, otherRange.start);
-	CMTime end = CMTimeMinimum(CMTimeRangeGetEnd(range), CMTimeRangeGetEnd(otherRange));
+	CMTime end1 = CMTimeRangeGetEnd(range), end2 = CMTimeRangeGetEnd(otherRange);
+	if (CMTIME_IS_INVALID(end1) || CMTIME_IS_INVALID(end2))
+		return kCMTimeRangeInvalid;
+	CMTime end = CMTimeMinimum(end1, end2);
 
 	// Ranges that only touch, or do not overlap, intersect in the zero range.
 	if (CMTimeCompare(end, start) <= 0)
@@ -73,11 +95,15 @@ Boolean CMTimeRangeEqual(CMTimeRange range1, CMTimeRange range2)
 
 Boolean CMTimeRangeContainsTime(CMTimeRange range, CMTime time)
 {
+	if (!valid_range(range) || CMTIME_IS_INVALID(time) || range.start.epoch != time.epoch)
+		return false;
 	return CMTimeCompare(time, range.start) >= 0 && CMTimeCompare(time, CMTimeRangeGetEnd(range)) < 0;
 }
 
 Boolean CMTimeRangeContainsTimeRange(CMTimeRange range, CMTimeRange otherRange)
 {
+	if (!valid_range(range) || !valid_range(otherRange) || range.start.epoch != otherRange.start.epoch)
+		return false;
 	// QUIRK: a range is considered to contain another one only if it contains
 	// the other range's start time, so the zero range does not contain
 	// itself, as an empty range contains no time. The documentation states
@@ -90,7 +116,8 @@ Boolean CMTimeRangeContainsTimeRange(CMTimeRange range, CMTimeRange otherRange)
 
 CMTime CMTimeClampToRange(CMTime time, CMTimeRange range)
 {
-	if (!(time.flags & kCMTimeFlags_Valid))
+	if (!(time.flags & kCMTimeFlags_Valid) || !valid_range(range) ||
+		CMTimeCompare(range.duration, kCMTimeZero) == 0)
 		return kCMTimeInvalid;
 	CMTime start = range.start;
 	if (CMTimeCompare(time, start) < 0)

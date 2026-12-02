@@ -22,8 +22,8 @@
 #include <math.h>
 #include <stdbool.h>
 
-// Exact arithmetic on 96 bit intermediates is done with this small unsigned
-// type: the i386 slice of the framework has no 128-bit integers.
+// Exact arithmetic uses at most 127 bits for the sum/product and target scale.
+// Keep two unsigned limbs: the i386 slice has no compiler 128-bit integer type.
 typedef struct {
 	uint64_t hi;
 	uint64_t lo;
@@ -64,6 +64,48 @@ static int wide_cmp(wide_t a, wide_t b)
 	if (a.lo != b.lo)
 		return a.lo < b.lo ? -1 : 1;
 	return 0;
+}
+
+static wide_t wide_add(wide_t a, wide_t b)
+{
+	wide_t result = { a.hi + b.hi, a.lo + b.lo };
+	result.hi += result.lo < a.lo;
+	return result;
+}
+
+// Requires a >= b; callers choose the sign before subtracting magnitudes.
+static wide_t wide_subtract(wide_t a, wide_t b)
+{
+	wide_t result = { a.hi - b.hi - (a.lo < b.lo), a.lo - b.lo };
+	return result;
+}
+
+static wide_t wide_multiply_word(wide_t value, uint32_t factor)
+{
+	wide_t result = wide_mul(value.lo, factor);
+	// Time numerators are at most 96 bits and factor is at most 31 bits.
+	result.hi += value.hi * factor;
+	return result;
+}
+
+// denominator <= INT32_MAX squared, so shifting the remainder cannot overflow.
+static wide_t wide_divide_time(wide_t value, uint64_t denominator, uint64_t *remainder)
+{
+	wide_t result = { 0, 0 };
+	uint64_t rem = 0;
+	for (unsigned bit = 128; bit-- > 0;) {
+		uint64_t digit = bit >= 64 ? (value.hi >> (bit - 64)) & 1 : (value.lo >> bit) & 1;
+		rem = (rem << 1) | digit;
+		if (rem >= denominator) {
+			rem -= denominator;
+			if (bit >= 64)
+				result.hi |= UINT64_C(1) << (bit - 64);
+			else
+				result.lo |= UINT64_C(1) << bit;
+		}
+	}
+	*remainder = rem;
+	return result;
 }
 
 static uint64_t magnitude(int64_t v)
@@ -113,6 +155,34 @@ static CMTime infinity(bool negative)
 	return negative ? kCMTimeNegativeInfinity : kCMTimePositiveInfinity;
 }
 
+// Convert the exact rational result once, rather than rounding its operands.
+// The public Add/Subtract/Multiply contracts reduce the result's scale on overflow.
+static CMTime rational_time(wide_t numerator, bool negative, uint64_t denominator,
+	int32_t preferredScale, int64_t epoch, CMTimeFlags carried)
+{
+	for (int32_t scale = preferredScale; scale > 0; scale /= 2) {
+		uint64_t remainder;
+		wide_t quotient = wide_divide_time(wide_multiply_word(numerator, (uint32_t) scale),
+			denominator, &remainder);
+		uint64_t limit = negative ? UINT64_C(0x8000000000000000) : INT64_MAX;
+		if (quotient.hi || quotient.lo > limit)
+			continue;
+		if (remainder && remainder >= denominator - remainder) {
+			if (quotient.lo == limit)
+				continue;
+			++quotient.lo;
+		}
+		int64_t value = negative ?
+			(quotient.lo == UINT64_C(0x8000000000000000) ? INT64_MIN : -(int64_t) quotient.lo) :
+			(int64_t) quotient.lo;
+		CMTime result = { value, scale, kCMTimeFlags_Valid | carried, epoch };
+		if (remainder)
+			result.flags |= kCMTimeFlags_HasBeenRounded;
+		return result;
+	}
+	return infinity(negative);
+}
+
 CMTime CMTimeMakeWithEpoch(int64_t value, int32_t timescale, int64_t epoch)
 {
 	if (timescale <= 0)
@@ -143,18 +213,15 @@ CMTime CMTimeMakeWithSeconds(Float64 seconds, int32_t preferredTimescale)
 	if (isinf(seconds))
 		return infinity(seconds < 0);
 
-	// A value that does not fit in 64 bits is stored with a reduced timescale:
-	// the timescale is halved until the value fits, and a result that cannot
-	// fit even with a timescale of 1 is infinite. That the reduction goes in
-	// halving steps is observed behaviour, not documented (see
-	// test_make_with_seconds_reduced_timescale).
+	// The public constructor contract halves an overflowing timescale down to 1.
+	// INT64_MIN is representable; the corresponding positive value is not.
 	int32_t scale = preferredTimescale;
 	double x = seconds * (double) scale;
-	while (fabs(x) >= 9223372036854775808.0 && scale > 1) {
+	while ((x >= 9223372036854775808.0 || x < -9223372036854775808.0) && scale > 1) {
 		scale /= 2;
 		x = seconds * (double) scale;
 	}
-	if (fabs(x) >= 9223372036854775808.0)
+	if (x >= 9223372036854775808.0 || x < -9223372036854775808.0)
 		return infinity(seconds < 0);
 
 	// The value is truncated toward zero; whatever is cut off marks the time rounded.
@@ -213,11 +280,8 @@ static bool scale_value(int64_t value, bool negate, uint32_t mul, uint32_t div,
 				bump = negative;
 				break;
 			case kCMTimeRoundingMethod_QuickTime:
-				// QUIRK: the QuickTime method rounds away from zero when the
-				// timescale grows and toward zero when it shrinks, except that
-				// a negative value never rounds to zero. Not documented.
-				// Evidence: black-box observation on macOS 26.7.3 (tier 2).
-				// Test: test_quirk_convert_scale_quicktime
+				// Public QuickTime rounding contract, including its negative-zero rule:
+				// https://developer.apple.com/documentation/coremedia/cmtimeroundingmethod/quicktime
 				bump = upscaling || (negative && m == 0);
 				break;
 			default:
@@ -228,8 +292,11 @@ static bool scale_value(int64_t value, bool negate, uint32_t mul, uint32_t div,
 				// Test: test_quirk_convert_scale_unknown_method
 				break;
 		}
-		if (bump)
+		if (bump) {
+			if (m == UINT64_MAX)
+				return false;
 			m++;
+		}
 	}
 
 	if (negative) {
@@ -278,6 +345,8 @@ CMTime CMTimeConvertScale(CMTime time, int32_t newTimescale, CMTimeRoundingMetho
 // are equal, the nonzero one when only one is nonzero, and invalid otherwise.
 static CMTime add_numeric(CMTime a, CMTime b, bool subtract)
 {
+	if (a.timescale <= 0 || b.timescale <= 0)
+		return kCMTimeInvalid;
 	int64_t epoch;
 	if (a.epoch == b.epoch)
 		epoch = 0;
@@ -290,37 +359,27 @@ static CMTime add_numeric(CMTime a, CMTime b, bool subtract)
 
 	CMTimeFlags carried = (a.flags | b.flags) & kCMTimeFlags_HasBeenRounded;
 
-	int64_t scale;
-	if (a.timescale == b.timescale) {
-		scale = a.timescale;
-	} else if (a.timescale <= 0 || b.timescale <= 0) {
-		return kCMTimeInvalid;
+	uint64_t divisor = gcd64((uint64_t) a.timescale, (uint64_t) b.timescale);
+	uint64_t denominator = (uint64_t) a.timescale / divisor * (uint64_t) b.timescale;
+	int32_t scale = denominator <= (uint64_t) kCMTimeMaxTimescale ?
+		(int32_t) denominator : kCMTimeMaxTimescale;
+	wide_t left = wide_mul(magnitude(a.value), (uint32_t) (b.timescale / divisor));
+	wide_t right = wide_mul(magnitude(b.value), (uint32_t) (a.timescale / divisor));
+	bool leftNegative = a.value < 0;
+	bool rightNegative = ((b.value < 0) != subtract) && b.value != 0;
+	wide_t numerator;
+	bool negative;
+	if (leftNegative == rightNegative) {
+		numerator = wide_add(left, right);
+		negative = leftNegative;
+	} else if (wide_cmp(left, right) >= 0) {
+		numerator = wide_subtract(left, right);
+		negative = leftNegative;
 	} else {
-		uint64_t g = gcd64((uint64_t) a.timescale, (uint64_t) b.timescale);
-		uint64_t lcm = (uint64_t) a.timescale / g * (uint64_t) b.timescale;
-		// A common timescale too large for a CMTime is replaced by a fixed
-		// one, with rounding.
-		scale = lcm <= (uint64_t) kCMTimeMaxTimescale ? (int64_t) lcm : 1000000000;
+		numerator = wide_subtract(right, left);
+		negative = rightNegative;
 	}
-
-	for (; scale >= 1; scale /= 2) {
-		int64_t va, vb, sum;
-		bool ia, ib;
-		if (!scale_value(a.value, false, (uint32_t) scale, (uint32_t) a.timescale, kCMTimeRoundingMethod_RoundHalfAwayFromZero, false, &va, &ia))
-			continue;
-		if (!scale_value(b.value, subtract, (uint32_t) scale, (uint32_t) b.timescale, kCMTimeRoundingMethod_RoundHalfAwayFromZero, false, &vb, &ib))
-			continue;
-		if (__builtin_add_overflow(va, vb, &sum))
-			continue;
-		CMTime r = { .value = sum, .timescale = (int32_t) scale, .flags = kCMTimeFlags_Valid | carried, .epoch = epoch };
-		if (ia || ib)
-			r.flags |= kCMTimeFlags_HasBeenRounded;
-		return r;
-	}
-
-	// Nothing fits: the result is infinite, with the sign of the true sum.
-	bool b_negative = (b.value < 0) != subtract && b.value != 0;
-	return infinity(a.value < 0 || (a.value == 0 && b_negative));
+	return rational_time(numerator, negative, denominator, scale, epoch, carried);
 }
 
 static CMTime add_or_subtract(CMTime a, CMTime b, bool subtract)
@@ -377,26 +436,10 @@ CMTime CMTimeMultiply(CMTime time, int32_t multiplier)
 	if (time.timescale <= 0)
 		return kCMTimeInvalid;
 
-	// When the product does not fit, the value is first brought to a smaller
-	// timescale (halved until it fits) and then multiplied.
-	for (int32_t scale = time.timescale; scale >= 1; scale /= 2) {
-		int64_t v, product;
-		bool inexact = false;
-		if (scale == time.timescale) {
-			v = time.value;
-		} else if (!scale_value(time.value, false, (uint32_t) scale, (uint32_t) time.timescale,
-				kCMTimeRoundingMethod_RoundHalfAwayFromZero, false, &v, &inexact)) {
-			continue;
-		}
-		if (__builtin_mul_overflow(v, (int64_t) multiplier, &product))
-			continue;
-		time.value = product;
-		time.timescale = scale;
-		if (inexact)
-			time.flags |= kCMTimeFlags_HasBeenRounded;
-		return time;
-	}
-	return infinity((time.value < 0) != (multiplier < 0));
+	wide_t numerator = wide_mul(magnitude(time.value), (uint32_t) magnitude(multiplier));
+	return rational_time(numerator, (time.value < 0) != (multiplier < 0),
+		(uint32_t) time.timescale, time.timescale, time.epoch,
+		time.flags & kCMTimeFlags_HasBeenRounded);
 }
 
 // Orders times: negative infinity, numeric times (by epoch, then by value),
@@ -456,7 +499,7 @@ CMTime CMTimeAbsoluteValue(CMTime time)
 	}
 	if (time.value < 0) {
 		if (time.value == INT64_MIN)
-			return kCMTimePositiveInfinity;
+			return CMTimeMultiply(time, -1);
 		time.value = -time.value;
 	}
 	return time;

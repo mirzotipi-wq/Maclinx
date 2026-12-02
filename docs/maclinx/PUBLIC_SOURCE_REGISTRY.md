@@ -62,3 +62,15 @@ Submodule URL repair changes origins, not revisions or inherited licenses.
 No restricted crypto component was inspected or modified to implement this
 campaign. A future change to such a component must follow the repository's
 component-specific review rules independently of this work.
+# Wave09 numerical and media additions
+
+Original implementations and fixtures follow the public Apple vDSP FFT/window,
+CMTime/range/mapping, AVAssetReader/AVAudioFormat and AudioConverter contracts.
+Exact links, mathematical definitions and original fixture generation are in
+`tests/maclinx/accelerate/README.md`, `tests/maclinx/coremedia/README.md`,
+`tests/maclinx/avfoundation/PCM_READER.md` and the Wave09 specialist reports.
+No external algorithm implementation was copied; existing source licenses and
+dependency pins remain unchanged. The small embedded lossless fixture was
+generated from original arithmetic samples using FFmpeg and checked by an
+independent host round trip. That check is fixture evidence, not framework
+decoding or proprietary application evidence.

@@ -23,7 +23,10 @@
 
 // Video: with a pixel format in the output settings (kCVPixelBufferPixelFormatTypeKey) the samples are decoded
 // into image buffers of that format, at the track's size. Without output settings the samples are the compressed
-// ones, with their format description. Audio is delivered compressed; audio decoding is not implemented.
+// ones, with their format description. Audio settings request interleaved linear PCM through
+// AudioConverter; unsupported settings and conversion failures fail the reader. Nil settings
+// preserve the stored representation. The PCM path currently supports continuous packet streams;
+// noninterleaved output, gap reconstruction and codec-specific priming/edit metadata are unsupported.
 @interface AVAssetReaderTrackOutput : AVAssetReaderOutput {
 @private
 	id _trackOutputInternal;

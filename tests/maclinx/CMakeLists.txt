@@ -99,6 +99,29 @@ maclinx_test(vdsp_contracts "${VDSP}/tests/vDSPTest.c" "${VDSP}/src/arith.c"
 target_include_directories(vdsp_contracts PRIVATE "${VDSP}/include")
 target_link_libraries(vdsp_contracts PRIVATE m)
 maclinx_instrument(vdsp_contracts)
+maclinx_test(vdsp_spectral "${VDSP}/tests/vDSPSpectralTest.c" "${VDSP}/src/fft.c"
+    "${VDSP}/src/fft_double.c" "${VDSP}/src/windows.c")
+target_include_directories(vdsp_spectral PRIVATE "${VDSP}/include")
+target_link_libraries(vdsp_spectral PRIVATE m)
+maclinx_instrument(vdsp_spectral)
+maclinx_test(vdsp_header_linkage "${VDSP}/tests/header_linkage.cpp" "${VDSP}/src/fft.c"
+    "${VDSP}/src/fft_double.c" "${VDSP}/src/windows.c")
+target_include_directories(vdsp_header_linkage PRIVATE "${VDSP}/include")
+target_link_libraries(vdsp_header_linkage PRIVATE m)
+maclinx_instrument(vdsp_header_linkage)
+
+# Exercise the actual portable timing arithmetic. The shim provides CF type
+# declarations only; unused dictionary entry points are discarded by the linker.
+set(COREMEDIA "${MACLINX_ROOT}/src/frameworks/CoreMedia")
+maclinx_test(coremedia_time coremedia/time_contracts.c
+    "${COREMEDIA}/src/CMTime.c" "${COREMEDIA}/src/CMTimeRange.c"
+    "${COREMEDIA}/src/CMTimeMapping.c")
+target_include_directories(coremedia_time PRIVATE coremedia/host_shim "${COREMEDIA}/include")
+target_compile_options(coremedia_time PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(coremedia_time PRIVATE -Wl,--gc-sections)
+target_link_libraries(coremedia_time PRIVATE m)
+maclinx_instrument(coremedia_time)
+
 maclinx_test(graphics_swap_pacing "${MACLINX_ROOT}/src/frameworks/OpenGL/swap_pacing_test.c")
 maclinx_instrument(graphics_swap_pacing)
 

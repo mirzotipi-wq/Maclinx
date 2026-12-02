@@ -1274,13 +1274,21 @@
           "kind": "source-inspection",
           "path": "src/frameworks/Accelerate/vecLib/vDSP/src/fft.c",
           "detail": "Wave 01 scoped source review: Arithmetic, reductions, convolution and FFT. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_09_BUILD.json",
+          "detail": "Typed umbrella and float/double complex FFT/windows implemented;141295 native spectral assertions and full current8TU dylib link. No guest API execution."
         }
       ],
       "existing_tests": [
-        "src/frameworks/Accelerate/vecLib/vDSP/tests/vDSPTest.c"
+        "src/frameworks/Accelerate/vecLib/vDSP/tests/vDSPTest.c",
+        "src/frameworks/Accelerate/vecLib/vDSP/tests/vDSPSpectralTest.c",
+        "tests/maclinx/accelerate/umbrella_contract.c",
+        "tests/maclinx/accelerate/umbrella_contract.cpp"
       ],
       "missing_tests": [
-        "Guest ABI, missing complex/double/window families and numerical limits"
+        "Guest installed framework ABI/behavior; real-double and other FFT/DFT families; wider vector/convolution/correlation/resampling; performance qualification"
       ],
       "dependencies": [
         "runtime.dyld"
@@ -1296,7 +1304,20 @@
         "regression_risk": 2,
         "complexity": 2
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "See exact current-source commands in docs/maclinx/evidence/WAVE_09_BUILD.json; public installed probe: accelerate-umbrella-cpp",
+          "evidence": "Typed umbrella and float/double complex FFT/windows implemented;141295 native spectral assertions and full current8TU dylib link. No guest API execution."
+        },
+        {
+          "state": "behavior-validated",
+          "context": "linux-host",
+          "command": "ctest --test-dir BUILD -R vdsp --output-on-failure",
+          "evidence": "Actual numerical source only; independent DFT/window oracles and inherited regressions. No guest, CF or full framework behavior."
+        }
+      ]
     },
     {
       "id": "dsp.vforce",
@@ -1308,6 +1329,11 @@
           "kind": "source-inspection",
           "path": "src/frameworks/Accelerate/vecLib/vMisc/src/libvMisc.c",
           "detail": "Wave 01 scoped source review: Vector elementary functions. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "source-inspection",
+          "path": "tests/maclinx/accelerate/README.md",
+          "detail": "Wave09 confirms generic declarations and unvalidated algorithms remain; no ABI or numerical promotion."
         }
       ],
       "existing_tests": [],
@@ -1340,6 +1366,11 @@
           "kind": "source-inspection",
           "path": "src/frameworks/Accelerate/vecLib/BLAS/src/BLAS.c",
           "detail": "Wave 01 scoped source review: Matrix and vector BLAS APIs. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "source-inspection",
+          "path": "tests/maclinx/accelerate/README.md",
+          "detail": "Wave09 confirms generic declarations and unvalidated algorithms remain; no ABI or numerical promotion."
         }
       ],
       "existing_tests": [],
@@ -1372,6 +1403,11 @@
           "kind": "source-inspection",
           "path": "src/frameworks/Accelerate/vecLib/LAPACK/src/LAPACK.c",
           "detail": "Wave 01 scoped source review: Linear algebra solvers. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "source-inspection",
+          "path": "tests/maclinx/accelerate/README.md",
+          "detail": "Wave09 confirms generic declarations and unvalidated algorithms remain; no ABI or numerical promotion."
         }
       ],
       "existing_tests": [],
@@ -1404,13 +1440,20 @@
           "kind": "source-inspection",
           "path": "src/frameworks/CoreMedia/src/CMTime.c",
           "detail": "Wave 01 scoped source review: Rational time, clocks and timebases. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_09_BUILD.json",
+          "detail": "Exact portable rational arithmetic, overflow/range/mapping corrections;24724 native assertions, strict x86/i386 ABI compile and actual current-source executable link."
         }
       ],
       "existing_tests": [
-        "tests/src/coremedia_time.c"
+        "tests/src/coremedia_time.c",
+        "tests/maclinx/coremedia/time_contracts.c",
+        "tests/maclinx/coremedia/time_abi.c"
       ],
       "missing_tests": [
-        "Guest clocks, rational overflow and cross-framework timing"
+        "Guest clocks/timebases and CF serialization; remaining arithmetic/range stubs; cross-framework scheduling"
       ],
       "dependencies": [
         "foundation.cf",
@@ -1427,7 +1470,20 @@
         "regression_risk": 3,
         "complexity": 3
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "See exact current-source commands in docs/maclinx/evidence/WAVE_09_BUILD.json; public installed probe: coremedia-time-current-source",
+          "evidence": "Exact portable rational arithmetic, overflow/range/mapping corrections;24724 native assertions, strict x86/i386 ABI compile and actual current-source executable link."
+        },
+        {
+          "state": "behavior-validated",
+          "context": "linux-host",
+          "command": "ctest --test-dir BUILD -R coremedia_time --output-on-failure",
+          "evidence": "Actual rational production units only; declaration-only CF shim and dead stripping do not implement CF serialization."
+        }
+      ]
     },
     {
       "id": "media.buffers",
@@ -1487,9 +1543,16 @@
           "kind": "source-inspection",
           "path": "src/frameworks/AVFoundation/src/AVAssetReaderTrackOutput.m",
           "detail": "Wave 01 scoped source review: Assets, playback and PCM extraction. Source presence is not compilation, linking or execution evidence."
+        },
+        {
+          "kind": "build",
+          "path": "docs/maclinx/evidence/WAVE_09_BUILD.json",
+          "detail": "Interleaved requested PCM delegated to public AVAudioFormat/AudioConverter; selected20 current reader/asset/time owners link without old AVFoundation. WAV/FLAC and callback-error probes not executed."
         }
       ],
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/maclinx/avfoundation/reader_pcm_contracts.m"
+      ],
       "missing_tests": [
         "Guest decoded samples, EOF flush, cancellation and exact timestamps"
       ],
@@ -1506,11 +1569,18 @@
         "audio_importance": 5,
         "startup_importance": 2,
         "documentation": 4,
-        "test_readiness": 1,
+        "test_readiness": 3,
         "regression_risk": 5,
         "complexity": 4
       },
-      "validation": []
+      "validation": [
+        {
+          "state": "links",
+          "context": "macho-link",
+          "command": "See exact current-source commands in docs/maclinx/evidence/WAVE_09_BUILD.json; public installed probe: av-reader-pcm",
+          "evidence": "Interleaved requested PCM delegated to public AVAudioFormat/AudioConverter; selected20 current reader/asset/time owners link without old AVFoundation. WAV/FLAC and callback-error probes not executed."
+        }
+      ]
     },
     {
       "id": "studio.reference",
