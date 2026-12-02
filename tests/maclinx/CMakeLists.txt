@@ -1,0 +1,95 @@
+cmake_minimum_required(VERSION 3.19)
+project(maclinx_host_contracts LANGUAGES C CXX)
+
+# A fast Linux-only lane compiling actual inherited implementation files.
+# This project does not replace the top-level build or execute a Mach-O guest.
+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "Maclinx contract validation requires Linux")
+endif()
+get_filename_component(MACLINX_ROOT "../.." ABSOLUTE)
+enable_testing()
+find_package(Threads REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+option(MACLINX_SANITIZERS "Instrument audio and numerical host tests with ASan/UBSan" OFF)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+function(maclinx_test name)
+    add_executable(${name} ${ARGN})
+    target_compile_options(${name} PRIVATE -UNDEBUG)
+    target_link_libraries(${name} PRIVATE Threads::Threads)
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 30 LABELS "linux-host")
+endfunction()
+
+function(maclinx_instrument name)
+    if (MACLINX_SANITIZERS)
+        target_compile_options(${name} PRIVATE -fsanitize=address,undefined
+            -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+        target_link_options(${name} PRIVATE -fsanitize=address,undefined)
+    endif()
+endfunction()
+
+set(MLDR "${MACLINX_ROOT}/src/startup/mldr")
+foreach(name fat_slice socket_bitmap exec_policy image_protection)
+    maclinx_test(mldr_${name} "${MACLINX_ROOT}/tests/mldr/${name}.c" "${MLDR}/${name}.c")
+    target_include_directories(mldr_${name} PRIVATE "${MLDR}")
+endforeach()
+set_tests_properties(mldr_image_protection PROPERTIES SKIP_RETURN_CODE 77)
+maclinx_test(mldr_thread_stack "${MACLINX_ROOT}/tests/mldr/thread_stack.c" "${MLDR}/elfcalls/thread_stack.c")
+target_include_directories(mldr_thread_stack PRIVATE "${MLDR}/elfcalls")
+maclinx_test(mldr_native_fork "${MACLINX_ROOT}/tests/mldr/native_fork.c"
+    "${MLDR}/elfcalls/native_fork.c" "${MLDR}/socket_bitmap.c")
+target_include_directories(mldr_native_fork PRIVATE "${MLDR}")
+maclinx_test(mldr_tsd_rewrite "${MACLINX_ROOT}/tests/mldr/tsd_rewrite.c")
+target_include_directories(mldr_tsd_rewrite PRIVATE "${MLDR}")
+maclinx_test(mldr_segment_mapping "${MACLINX_ROOT}/tests/mldr/segment_mapping.c" "${MLDR}/exec_policy.c")
+target_include_directories(mldr_segment_mapping PRIVATE "${MLDR}" "${MLDR}/include")
+include(TestBigEndian)
+test_big_endian(MACLINX_BIG_ENDIAN)
+if (MACLINX_BIG_ENDIAN)
+    target_compile_definitions(mldr_segment_mapping PRIVATE __BIG_ENDIAN__=1)
+else()
+    target_compile_definitions(mldr_segment_mapping PRIVATE __LITTLE_ENDIAN__=1)
+endif()
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    maclinx_test(mldr_cpu_caps "${MACLINX_ROOT}/tests/mldr/cpu_caps_x86.c" "${MLDR}/cpu_caps_x86.c")
+    target_include_directories(mldr_cpu_caps PRIVATE "${MLDR}" "${MLDR}/include")
+endif()
+
+# Generate the real project's configuration header for its isolated path test.
+set(CMAKE_INSTALL_LIBDIR lib)
+set(GIT_BRANCH host-contract-test)
+set(GIT_COMMIT_HASH synthetic-build-configuration)
+configure_file("${MACLINX_ROOT}/src/include/darling-config.h.in" "include/darling-config.h")
+maclinx_test(mldr_interpreter_path "${MACLINX_ROOT}/tests/mldr/interpreter_path.c" "${MLDR}/interpreter_path.c")
+target_include_directories(mldr_interpreter_path PRIVATE "${MLDR}" "${MLDR}/include" "${CMAKE_CURRENT_BINARY_DIR}/include")
+
+set(AUDIO "${MACLINX_ROOT}/src/CoreAudio")
+foreach(name AURingBuffer MixerSum)
+    maclinx_test(audio_${name} "${AUDIO}/CoreAudioComponent/tests/${name}Test.cpp"
+        "${AUDIO}/CoreAudioComponent/${name}.cpp")
+    maclinx_instrument(audio_${name})
+endforeach()
+foreach(name PADeviceInfo PADeviceRegistry)
+    maclinx_test(audio_${name} "${AUDIO}/CoreAudio/pulse/tests/${name}Test.cpp"
+        "${AUDIO}/CoreAudio/pulse/${name}.cpp")
+    maclinx_instrument(audio_${name})
+endforeach()
+maclinx_test(audio_listener_registry "${AUDIO}/CoreAudio/tests/AudioHardwareListenerRegistryTest.cpp"
+    "${AUDIO}/CoreAudio/AudioHardwareListenerRegistry.cpp")
+maclinx_instrument(audio_listener_registry)
+
+set(VDSP "${MACLINX_ROOT}/src/frameworks/Accelerate/vecLib/vDSP")
+maclinx_test(vdsp_contracts "${VDSP}/tests/vDSPTest.c" "${VDSP}/src/arith.c"
+    "${VDSP}/src/convert.c" "${VDSP}/src/fft.c" "${VDSP}/src/extrema.c" "${VDSP}/src/reduce.c")
+target_include_directories(vdsp_contracts PRIVATE "${VDSP}/include")
+target_link_libraries(vdsp_contracts PRIVATE m)
+maclinx_instrument(vdsp_contracts)
+maclinx_test(graphics_swap_pacing "${MACLINX_ROOT}/src/frameworks/OpenGL/swap_pacing_test.c")
+maclinx_instrument(graphics_swap_pacing)
+
+add_test(NAME compatibility_python
+    COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_*.py" -v)
+set_tests_properties(compatibility_python PROPERTIES TIMEOUT 120 LABELS "linux-host;diagnostics")

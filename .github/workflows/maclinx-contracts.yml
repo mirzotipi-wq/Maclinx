@@ -1,0 +1,59 @@
+name: Maclinx Linux contracts
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+jobs:
+  approval:
+    if: >-
+      !(github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-24.04
+    environment: ci-approval
+    steps:
+      - run: echo "Approved"
+
+  contracts:
+    needs: approval
+    if: ${{ !cancelled() && (needs.approval.result == 'success' || needs.approval.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build clang lld llvm
+      - name: Build actual implementation contracts
+        run: |
+          cmake -S tests/maclinx -B "$RUNNER_TEMP/contracts" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMACLINX_SANITIZERS=ON
+          cmake --build "$RUNNER_TEMP/contracts" --parallel 2
+      - name: Execute host contracts and diagnostic regressions
+        run: ctest --test-dir "$RUNNER_TEMP/contracts" --output-on-failure --output-junit "$RUNNER_TEMP/contracts/results.xml"
+      - name: Build and inspect original Mach-O fixtures
+        run: python3 tools/compatibility/build_macho_fixtures.py --output-dir "$RUNNER_TEMP/macho" > "$RUNNER_TEMP/macho-report.json"
+      - name: Validate and rank the capability inventory
+        run: python3 tools/compatibility/compat.py --output "$RUNNER_TEMP/inventory.json" inventory --rank
+      - name: Collect reproducible evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maclinx-linux-contract-evidence
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/contracts/results.xml
+            ${{ runner.temp }}/contracts/Testing/Temporary/LastTest.log
+            ${{ runner.temp }}/macho-report.json
+            ${{ runner.temp }}/macho/build-report.json
+            ${{ runner.temp }}/macho/metadata/
+            ${{ runner.temp }}/inventory.json
+
+# This fast lane needs no framework submodules and proves host contracts plus
+# cross-linked synthetic metadata. The existing full Darling DEB/source build
+# remains enabled and is the separate gate for complete framework builds.

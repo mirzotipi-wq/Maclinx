@@ -1,0 +1,1233 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "54f6d47bbcee71b7682c62b6492aa1faf10a6960",
+  "scope": "Representative public framework subsystems required by the Phase 1 brief; not an exhaustive API list.",
+  "priority_basis": "0..5 ordinal engineering estimates; scores are not compatibility percentages.",
+  "capabilities": [
+    {
+      "id": "runtime.loader",
+      "framework": "Darwin runtime",
+      "subsystem": "Mach-O loader and universal architecture selection",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/startup/mldr/fat_slice.c",
+          "detail": "Wave 01 scoped source review: Mach-O loader and universal architecture selection. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "tests/mldr/fat_slice.c"
+      ],
+      "missing_tests": [
+        "Architecture-specific execution, constructors and real guest loading"
+      ],
+      "dependencies": [],
+      "estimated_complexity": "bounded",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Preserve inherited loader; pin general slice selection and malformed-input behavior with synthetic tests.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 5,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 2,
+        "complexity": 2
+      },
+      "validation": []
+    },
+    {
+      "id": "runtime.dyld",
+      "framework": "dyld",
+      "subsystem": "Library loading, symbol binding and initialization",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/dyld/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Library loading, symbol binding and initialization. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest library resolution and initializer/TLS runtime tests"
+      ],
+      "dependencies": [
+        "runtime.loader"
+      ],
+      "estimated_complexity": "subsystem",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Diagnose synthetic strong/weak imports and constructors before changing mature binding code.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 5,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 5
+      },
+      "validation": []
+    },
+    {
+      "id": "runtime.mach",
+      "framework": "Darwin runtime",
+      "subsystem": "Mach IPC and syscall translation",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/xnu/darling/src/libsystem_kernel/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Mach IPC and syscall translation. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Mach port rights and message delivery through installed runtime"
+      ],
+      "dependencies": [
+        "runtime.loader"
+      ],
+      "estimated_complexity": "subsystem",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Retain libsystem_kernel to darlingserver layering; run standalone message and lifecycle probes.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 5,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 5
+      },
+      "validation": []
+    },
+    {
+      "id": "runtime.objc",
+      "framework": "Objective-C",
+      "subsystem": "Class, category, protocol and autorelease runtime",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/objc4/runtime/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Class, category, protocol and autorelease runtime. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Class/category/protocol/exception/autorelease guest execution"
+      ],
+      "dependencies": [
+        "runtime.dyld",
+        "runtime.mach"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Use original Objective-C probes and explicit class/selector diagnostics.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 5,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "runtime.dispatch",
+      "framework": "libdispatch",
+      "subsystem": "Queues, synchronization and thread lifecycle",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/libdispatch/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Queues, synchronization and thread lifecycle. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest workqueue lifecycle and reentrancy"
+      ],
+      "dependencies": [
+        "runtime.mach"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Exercise bounded queue/group/TLS probes; classify timeouts without claiming proven deadlock.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 4,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "foundation.cf",
+      "framework": "CoreFoundation",
+      "subsystem": "Collections, resources, preferences and run loops",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/corefoundation/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Collections, resources, preferences and run loops. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest CF ownership, persistence and run-loop behavior"
+      ],
+      "dependencies": [
+        "runtime.objc",
+        "runtime.dispatch"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Keep existing CF implementation and bridge identity; test documented collection and run-loop contracts.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 5,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "foundation.ns",
+      "framework": "Foundation",
+      "subsystem": "Collections, Unicode, plist, notifications and undo",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/foundation/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Collections, Unicode, plist, notifications and undo. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Foundation guest API and document round trips"
+      ],
+      "dependencies": [
+        "foundation.cf"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Build a compact original API contract program before selecting a framework fix.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 5,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.cg",
+      "framework": "CoreGraphics",
+      "subsystem": "CPU drawing, geometry and text integration",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/cocotron/CoreGraphics/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: CPU drawing, geometry and text integration. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest bitmap readback and font rendering"
+      ],
+      "dependencies": [
+        "foundation.ns"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Preserve Onyx2D; validate pixels and geometry in original waveform workloads.",
+      "priority": {
+        "audio_importance": 4,
+        "startup_importance": 4,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.text",
+      "framework": "CoreText",
+      "subsystem": "Fonts, glyph layout and rasterization",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/cocotron/CoreText/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Fonts, glyph layout and rasterization. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest font selection, Unicode shaping and pixels"
+      ],
+      "dependencies": [
+        "graphics.cg"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Execute existing font and glyph tests before adding font behavior.",
+      "priority": {
+        "audio_importance": 3,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.ca",
+      "framework": "QuartzCore",
+      "subsystem": "Layer compositing and transactions",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/cocotron/QuartzCore/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Layer compositing and transactions. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Layer-backed guest rendering and animation"
+      ],
+      "dependencies": [
+        "graphics.cg"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Use existing layer machinery and explicit transaction/lifecycle probes.",
+      "priority": {
+        "audio_importance": 4,
+        "startup_importance": 4,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "desktop.appkit",
+      "framework": "AppKit",
+      "subsystem": "Application, window, view, controls and responder chain",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/cocotron/AppKit/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Application, window, view, controls and responder chain. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "tests/appkit-app-api-compat.m"
+      ],
+      "missing_tests": [
+        "Interactive GUI and document behavior through Maclinx"
+      ],
+      "dependencies": [
+        "foundation.ns",
+        "graphics.cg",
+        "graphics.text",
+        "graphics.ca"
+      ],
+      "estimated_complexity": "subsystem",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Build original timeline/mixer workload and run focused control/resize/document probes.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 5,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 5,
+        "complexity": 5
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.hal",
+      "framework": "CoreAudio",
+      "subsystem": "Devices, properties, default selection and streams",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/CoreAudio/AudioHardware.cpp",
+          "detail": "Wave 01 scoped source review: Devices, properties, default selection and streams. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "tests/coreaudio/test_stream_formats.c",
+        "tests/coreaudio/test_hal_rate.c"
+      ],
+      "missing_tests": [
+        "Hardware/server output, disconnect recovery and measured latency"
+      ],
+      "dependencies": [
+        "foundation.cf",
+        "runtime.dispatch"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Repair demonstrated property and stream failures while retaining existing device registry.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 4,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.listeners",
+      "framework": "CoreAudio",
+      "subsystem": "Property listener lifetime and reentrancy",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/CoreAudio/AudioHardwareListenerRegistry.cpp",
+          "detail": "Wave 01 scoped source review: Property listener lifetime and reentrancy. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Listener removal racing with delivery"
+      ],
+      "dependencies": [
+        "audio.hal"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Pin remove-versus-delivery ownership with deterministic concurrency tests.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.pulse",
+      "framework": "CoreAudio",
+      "subsystem": "PulseAudio backend and pipewire-pulse interoperability",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/CoreAudio/pulse/AudioHardwareImplPA.cpp",
+          "detail": "Wave 01 scoped source review: PulseAudio backend and pipewire-pulse interoperability. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "tests/coreaudio/test_hal_transport.c"
+      ],
+      "missing_tests": [
+        "Actual captured output, full-duplex and device loss"
+      ],
+      "dependencies": [
+        "audio.hal"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Use existing Pulse path; reject invalid formats and propagate stream failures.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 4,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.pipewire",
+      "framework": "CoreAudio",
+      "subsystem": "Native PipeWire backend",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "cmake/PipeWire.cmake",
+          "detail": "Wave 01 scoped source review: Native PipeWire backend. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Native PipeWire device/format/clock and runtime server validation"
+      ],
+      "dependencies": [
+        "audio.hal"
+      ],
+      "estimated_complexity": "subsystem",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Keep explicit opt-in until device configuration, clock units and stop lifecycle are repaired.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 2,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 5
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.pcm",
+      "framework": "AudioToolbox",
+      "subsystem": "PCM conversion and sample-rate conversion",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/AudioToolbox/PCMConverter.cpp",
+          "detail": "Wave 01 scoped source review: PCM conversion and sample-rate conversion. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest converter behavior across rate/format matrix"
+      ],
+      "dependencies": [
+        "audio.hal"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Preserve native converter; compare deterministic PCM and rate-conversion output.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 3,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.files",
+      "framework": "AudioToolbox",
+      "subsystem": "Audio files and extended files",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/AFAVFormatComponent",
+          "detail": "Wave 01 scoped source review: Audio files and extended files. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "tests/coreaudio/test_audiofile.c"
+      ],
+      "missing_tests": [
+        "File decode/encode round trips and exact frame accounting"
+      ],
+      "dependencies": [
+        "audio.pcm"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Use original PCM fixtures and existing native-file path before compressed formats.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 3,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.queues",
+      "framework": "AudioToolbox",
+      "subsystem": "Input/output queues and scheduling",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/AudioToolbox",
+          "detail": "Wave 01 scoped source review: Input/output queues and scheduling. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest queue input/output and callback ordering"
+      ],
+      "dependencies": [
+        "audio.pcm",
+        "audio.pulse"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Exercise queue lifecycle and measured PCM capture with explicit backend prerequisites.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.au",
+      "framework": "AudioUnit v2",
+      "subsystem": "Component discovery, instantiation and render dispatch",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/AudioToolbox/AudioComponentManager.mm",
+          "detail": "Wave 01 scoped source review: Component discovery, instantiation and render dispatch. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest synthetic component lifecycle, property/parameter/render paths"
+      ],
+      "dependencies": [
+        "audio.pcm",
+        "foundation.ns"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Fix registry ownership/lock ordering and validate independent plugin dispatch.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 4,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.musicdevice",
+      "framework": "AudioToolbox",
+      "subsystem": "MusicDevice MIDI and instrument event dispatch",
+      "status": "stubbed",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/AudioToolbox/MusicDevice.cpp",
+          "detail": "Wave 01 scoped source review: MusicDevice MIDI and instrument event dispatch. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "MIDI-to-instrument-to-PCM guest integration"
+      ],
+      "dependencies": [
+        "audio.au"
+      ],
+      "estimated_complexity": "bounded",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Route documented selectors through existing AU component dispatch with sentinel plugin tests.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 2,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 3,
+        "complexity": 2
+      },
+      "validation": []
+    },
+    {
+      "id": "audio.graph",
+      "framework": "AudioUnit v2",
+      "subsystem": "Audio processing graph and bus formats",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/CoreAudio/AudioToolbox/AUGraph.cpp",
+          "detail": "Wave 01 scoped source review: Audio processing graph and bus formats. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest graph mixing and render callback errors"
+      ],
+      "dependencies": [
+        "audio.au"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Preserve graph calls through public AudioUnit properties; test original effect chain.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 2,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "midi.services",
+      "framework": "CoreMIDI",
+      "subsystem": "MIDI 1 clients, ports and virtual endpoints",
+      "status": "stubbed",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/CoreMIDI/src/CoreMIDI.m",
+          "detail": "Wave 01 scoped source review: MIDI 1 clients, ports and virtual endpoints. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Client/endpoint ownership, packet delivery and disposal"
+      ],
+      "dependencies": [
+        "foundation.cf",
+        "runtime.mach"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Replace selected generic stubs with documented ABI and original virtual routing tests.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 2,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 3,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "midi.linux",
+      "framework": "CoreMIDI",
+      "subsystem": "Linux hardware MIDI transport",
+      "status": "missing",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/CoreMIDI/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Linux hardware MIDI transport. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Actual ALSA/PipeWire MIDI backend and device notifications"
+      ],
+      "dependencies": [
+        "midi.services"
+      ],
+      "estimated_complexity": "subsystem",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Add a native Linux transport only after virtual endpoint and packet semantics are validated.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 1,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 5
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.cv",
+      "framework": "CoreVideo",
+      "subsystem": "CPU pixel buffers, attachments and sharing",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/CoreVideo/src/CVPixelBuffer.c",
+          "detail": "Wave 01 scoped source review: CPU pixel buffers, attachments and sharing. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest buffer lifecycle and texture readback"
+      ],
+      "dependencies": [
+        "foundation.cf",
+        "graphics.cg"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Test existing buffer ownership; implement bounded missing planar storage only with contract tests.",
+      "priority": {
+        "audio_importance": 3,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 3,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.displaylink",
+      "framework": "CoreVideo",
+      "subsystem": "Display link lifecycle and callback timing",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/CoreVideo/src/CVDisplayLink.mm",
+          "detail": "Wave 01 scoped source review: Display link lifecycle and callback timing. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "tests/src/cvdisplaylink_lifecycle.c"
+      ],
+      "missing_tests": [
+        "Guest callback timing; physical display timing remains separate"
+      ],
+      "dependencies": [
+        "graphics.cv"
+      ],
+      "estimated_complexity": "bounded",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Correct documented repeated-start/stop errors and pin callback lifecycle.",
+      "priority": {
+        "audio_importance": 4,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 3,
+        "complexity": 2
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.imageio",
+      "framework": "ImageIO",
+      "subsystem": "Image codecs, incremental sources and metadata",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/ImageIO/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: Image codecs, incremental sources and metadata. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest codec round trips and metadata preservation"
+      ],
+      "dependencies": [
+        "graphics.cg"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Reuse existing codec paths; preserve explicit metadata limitations.",
+      "priority": {
+        "audio_importance": 3,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.ci",
+      "framework": "CoreImage",
+      "subsystem": "CPU image transforms and render",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/CoreImage/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: CPU image transforms and render. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "All documented orientations, colorspace and guest rendering"
+      ],
+      "dependencies": [
+        "graphics.cv",
+        "graphics.cg"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Validate BGRA/orientation CPU subset and leave unsupported filters explicit.",
+      "priority": {
+        "audio_importance": 3,
+        "startup_importance": 2,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.gl",
+      "framework": "OpenGL",
+      "subsystem": "Native GL/EGL bridge and swap pacing",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/OpenGL/swap_pacing.h",
+          "detail": "Wave 01 scoped source review: Native GL/EGL bridge and swap pacing. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "src/frameworks/OpenGL/swap_pacing_test.c"
+      ],
+      "missing_tests": [
+        "Guest GL contexts, pixels and presentation"
+      ],
+      "dependencies": [
+        "runtime.loader"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Run existing host pacing regression and later software-Mesa guest pixel readback.",
+      "priority": {
+        "audio_importance": 3,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 4,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "graphics.metal",
+      "framework": "Metal",
+      "subsystem": "MSL compiler and Vulkan translation",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/external/metal/CMakeLists.txt",
+          "detail": "Wave 01 scoped source review: MSL compiler and Vulkan translation. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Nested build dependencies, device/command/texture guest validation"
+      ],
+      "dependencies": [
+        "runtime.objc",
+        "graphics.cv"
+      ],
+      "estimated_complexity": "subsystem",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Preserve inherited Indium/mslc backend; initialize pinned dependencies and measure real GPU output.",
+      "priority": {
+        "audio_importance": 3,
+        "startup_importance": 2,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 5
+      },
+      "validation": []
+    },
+    {
+      "id": "dsp.vdsp",
+      "framework": "Accelerate/vDSP",
+      "subsystem": "Arithmetic, reductions, convolution and FFT",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/Accelerate/vecLib/vDSP/src/fft.c",
+          "detail": "Wave 01 scoped source review: Arithmetic, reductions, convolution and FFT. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "src/frameworks/Accelerate/vecLib/vDSP/tests/vDSPTest.c"
+      ],
+      "missing_tests": [
+        "Guest ABI, missing complex/double/window families and numerical limits"
+      ],
+      "dependencies": [
+        "runtime.dyld"
+      ],
+      "estimated_complexity": "bounded",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Expose correct C/C++ public headers and extend existing FFT/window kernels with independent oracles.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 2,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 2,
+        "complexity": 2
+      },
+      "validation": []
+    },
+    {
+      "id": "dsp.vforce",
+      "framework": "Accelerate/vForce",
+      "subsystem": "Vector elementary functions",
+      "status": "stubbed",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/Accelerate/vecLib/vMisc/src/libvMisc.c",
+          "detail": "Wave 01 scoped source review: Vector elementary functions. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Correct ABI, exceptional float inputs and vector aliasing"
+      ],
+      "dependencies": [
+        "runtime.dyld"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Select a documented typed subset over existing math layer; generic exports stay stubbed.",
+      "priority": {
+        "audio_importance": 4,
+        "startup_importance": 1,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 3,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "dsp.blas",
+      "framework": "Accelerate/BLAS",
+      "subsystem": "Matrix and vector BLAS APIs",
+      "status": "stubbed",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/Accelerate/vecLib/BLAS/src/BLAS.c",
+          "detail": "Wave 01 scoped source review: Matrix and vector BLAS APIs. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Correct signatures, transpose/leading dimensions and numerical tests"
+      ],
+      "dependencies": [
+        "runtime.dyld"
+      ],
+      "estimated_complexity": "subsystem",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Resolve public C/Fortran ABI and host bridge before introducing a licensed backend.",
+      "priority": {
+        "audio_importance": 4,
+        "startup_importance": 1,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 5
+      },
+      "validation": []
+    },
+    {
+      "id": "dsp.lapack",
+      "framework": "Accelerate/LAPACK",
+      "subsystem": "Linear algebra solvers",
+      "status": "stubbed",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/Accelerate/vecLib/LAPACK/src/LAPACK.c",
+          "detail": "Wave 01 scoped source review: Linear algebra solvers. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Workspace, integer/Fortran ABI, singularity and residual tests"
+      ],
+      "dependencies": [
+        "dsp.blas"
+      ],
+      "estimated_complexity": "subsystem",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Build on a validated BLAS backend; do not count generic symbol scaffolding as algorithms.",
+      "priority": {
+        "audio_importance": 3,
+        "startup_importance": 1,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 5
+      },
+      "validation": []
+    },
+    {
+      "id": "media.time",
+      "framework": "CoreMedia",
+      "subsystem": "Rational time, clocks and timebases",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/CoreMedia/src/CMTime.c",
+          "detail": "Wave 01 scoped source review: Rational time, clocks and timebases. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "tests/src/coremedia_time.c"
+      ],
+      "missing_tests": [
+        "Guest clocks, rational overflow and cross-framework timing"
+      ],
+      "dependencies": [
+        "foundation.cf",
+        "runtime.mach"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Run original rational-time edge cases against existing arithmetic; preserve Mach clock layering.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 3,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "media.buffers",
+      "framework": "CoreMedia",
+      "subsystem": "Format descriptions, sample buffers and attachments",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/CoreMedia/src/CMCore.c",
+          "detail": "Wave 01 scoped source review: Format descriptions, sample buffers and attachments. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [
+        "tests/src/coremedia_objects.c"
+      ],
+      "missing_tests": [
+        "Attachment and bytes-per-row matching plus guest ownership"
+      ],
+      "dependencies": [
+        "graphics.cv",
+        "media.time"
+      ],
+      "estimated_complexity": "moderate",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Validate documented attachment-sensitive image format matching through direct and sample-buffer APIs.",
+      "priority": {
+        "audio_importance": 4,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 3,
+        "regression_risk": 3,
+        "complexity": 3
+      },
+      "validation": []
+    },
+    {
+      "id": "media.av",
+      "framework": "AVFoundation",
+      "subsystem": "Assets, playback and PCM extraction",
+      "status": "partially-implemented",
+      "evidence": [
+        {
+          "kind": "source-inspection",
+          "path": "src/frameworks/AVFoundation/src/AVAssetReaderTrackOutput.m",
+          "detail": "Wave 01 scoped source review: Assets, playback and PCM extraction. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Guest decoded samples, EOF flush, cancellation and exact timestamps"
+      ],
+      "dependencies": [
+        "audio.files",
+        "audio.queues",
+        "media.buffers",
+        "foundation.ns"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Correct PCM output-settings behavior over AudioConverter; never relabel stored compressed packets as PCM.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 2,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 4
+      },
+      "validation": []
+    },
+    {
+      "id": "studio.reference",
+      "framework": "Maclinx Studio Reference Workload",
+      "subsystem": "Original multi-framework integration workload",
+      "status": "missing",
+      "evidence": [
+        {
+          "kind": "documentation",
+          "path": "docs/maclinx/ARCHITECTURE.md",
+          "detail": "Wave 01 scoped source review: Original multi-framework integration workload. Source presence is not compilation, linking or execution evidence."
+        }
+      ],
+      "existing_tests": [],
+      "missing_tests": [
+        "Mach-O linked workload and execution through Maclinx"
+      ],
+      "dependencies": [
+        "desktop.appkit",
+        "audio.graph",
+        "audio.musicdevice",
+        "midi.services",
+        "dsp.vdsp",
+        "media.time"
+      ],
+      "estimated_complexity": "large",
+      "compatibility_importance": "professional audio/general desktop; no inferred Logic Pro dependency",
+      "strategy": "Build original Mach-O API validation workload with explicit step results and document/audio round trips.",
+      "priority": {
+        "audio_importance": 5,
+        "startup_importance": 3,
+        "documentation": 4,
+        "test_readiness": 1,
+        "regression_risk": 5,
+        "complexity": 4
+      },
+      "validation": []
+    }
+  ]
+}

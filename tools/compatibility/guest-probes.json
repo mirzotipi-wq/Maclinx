@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "probes": {
+    "runtime-objc": {
+      "sources": [
+        "tests/maclinx/runtime/objc_contracts.m"
+      ],
+      "frameworks": [
+        "Foundation"
+      ],
+      "libraries": [
+        "objc"
+      ],
+      "success_marker": "PASS runtime-objc assertions="
+    },
+    "runtime-mach": {
+      "sources": [
+        "tests/maclinx/runtime/mach_ipc.c"
+      ],
+      "success_marker": "\"status\":\"PASS\""
+    },
+    "runtime-dispatch": {
+      "sources": [
+        "tests/maclinx/runtime/dispatch_contracts.c"
+      ],
+      "success_marker": "\"status\":\"PASS\""
+    },
+    "foundation-values": {
+      "sources": [
+        "tests/maclinx/foundation/value_contracts.m"
+      ],
+      "frameworks": [
+        "Foundation"
+      ],
+      "libraries": [
+        "objc"
+      ],
+      "success_marker": "PASS foundation-values assertions="
+    },
+    "foundation-scheduling": {
+      "sources": [
+        "tests/maclinx/foundation/scheduling_contracts.m"
+      ],
+      "frameworks": [
+        "Foundation"
+      ],
+      "libraries": [
+        "objc"
+      ],
+      "success_marker": "PASS foundation-scheduling assertions="
+    },
+    "corefoundation": {
+      "sources": [
+        "tests/maclinx/foundation/cf_contracts.c"
+      ],
+      "frameworks": [
+        "CoreFoundation"
+      ],
+      "success_marker": "\"probe\":\"corefoundation_contracts\",\"status\":\"PASS\""
+    }
+  }
+}

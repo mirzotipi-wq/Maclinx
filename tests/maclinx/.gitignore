@@ -1,0 +1,9 @@
+# This suite is explicitly included by the root tests/ allowlist. Reapply
+# generated-artifact exclusions after that broad include rule.
+__pycache__/
+*.pyc
+*.o
+*.a
+*.dylib
+*.log
+*.app/

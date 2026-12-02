@@ -43,6 +43,8 @@ Module.symvers
 !/tests/libm/**
 !/tests/mldr/
 !/tests/mldr/**
+!/tests/maclinx/
+!/tests/maclinx/**
 !/tests/opencl/
 !/tests/opencl/**
 !/tests/opendirectory/

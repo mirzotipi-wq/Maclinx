@@ -379,7 +379,11 @@ darling_host_is_android(DARLING_ANDROID_HOST)
 
 add_subdirectory(src)
 
-verify_sdk_header_include()
+# Native-only targets do not compile against the Darwin SDK. Do not require
+# unrelated guest framework submodules such as WebKit for a host loader build.
+if (DARLING_BUILD_MACHO)
+	verify_sdk_header_include()
+endif()
 
 install(DIRECTORY DESTINATION libexec/darling/private)
 install(DIRECTORY DESTINATION libexec/darling/private/etc)

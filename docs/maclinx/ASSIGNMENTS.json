@@ -1,0 +1,928 @@
+{
+  "schema_version": 1,
+  "organization": "100 scoped engineering work packages, ten ordered waves; coordinator plus three reusable independent worker contexts. Not 100 spawned agents.",
+  "waves": [
+    {
+      "wave": 1,
+      "name": "Architectural reconnaissance"
+    },
+    {
+      "wave": 2,
+      "name": "Compatibility diagnostics"
+    },
+    {
+      "wave": 3,
+      "name": "Runtime foundation"
+    },
+    {
+      "wave": 4,
+      "name": "Foundation and CoreFoundation"
+    },
+    {
+      "wave": 5,
+      "name": "Professional desktop workload"
+    },
+    {
+      "wave": 6,
+      "name": "CoreAudio backend correctness"
+    },
+    {
+      "wave": 7,
+      "name": "AudioToolbox, AudioUnit and CoreMIDI"
+    },
+    {
+      "wave": 8,
+      "name": "Desktop graphics correctness"
+    },
+    {
+      "wave": 9,
+      "name": "DSP and multimedia"
+    },
+    {
+      "wave": 10,
+      "name": "End-to-end integration"
+    }
+  ],
+  "assignments": [
+    {
+      "id": "WP001",
+      "wave": 1,
+      "title": "Fork revision and submodule origins",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP002",
+      "wave": 1,
+      "title": "Build environment and Linux CI baseline",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP003",
+      "wave": 1,
+      "title": "Loader, Darwin, Objective-C and dispatch inventory",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP004",
+      "wave": 1,
+      "title": "CoreAudio backend inventory",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP005",
+      "wave": 1,
+      "title": "AudioToolbox and AudioUnit inventory",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP006",
+      "wave": 1,
+      "title": "CoreMIDI ABI inventory",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP007",
+      "wave": 1,
+      "title": "Foundation and AppKit inventory",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP008",
+      "wave": 1,
+      "title": "Graphics stack and baseline tests",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP009",
+      "wave": 1,
+      "title": "Accelerate numerical inventory",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP010",
+      "wave": 1,
+      "title": "Multimedia dependency and defect inventory",
+      "status": "inspected",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_01.md"
+      ],
+      "outcome": "Source reconnaissance and baseline evidence recorded; see scope and execution limits."
+    },
+    {
+      "id": "WP011",
+      "wave": 2,
+      "title": "Thin Mach-O metadata and bounds",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP012",
+      "wave": 2,
+      "title": "Universal slices, dependencies and symbol evidence",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP013",
+      "wave": 2,
+      "title": "Synthetic malformed-image regression fixtures",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP014",
+      "wave": 2,
+      "title": "Captured dyld, ObjC and crash classification",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP015",
+      "wave": 2,
+      "title": "Explicit framework/thread event records",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP016",
+      "wave": 2,
+      "title": "Evidence-based log regression comparison",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP017",
+      "wave": 2,
+      "title": "Actual PCM WAV analysis",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP018",
+      "wave": 2,
+      "title": "Callback timing analysis",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP019",
+      "wave": 2,
+      "title": "Deterministic audio diagnostic fixtures",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP020",
+      "wave": 2,
+      "title": "Capability schema, graph and priority/delta reporting",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_02.md"
+      ],
+      "outcome": "Implemented diagnostics; original host-tool regressions passed after independent review."
+    },
+    {
+      "id": "WP021",
+      "wave": 3,
+      "title": "Compiled original Mach-O artifact",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP022",
+      "wave": 3,
+      "title": "Dynamic dependency and weak-symbol probe",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP023",
+      "wave": 3,
+      "title": "Mach-O diagnostic integration regression",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP024",
+      "wave": 3,
+      "title": "Objective-C class/category/protocol probe",
+      "status": "compiled-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP025",
+      "wave": 3,
+      "title": "Autorelease and exception probe",
+      "status": "compiled-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP026",
+      "wave": 3,
+      "title": "Runtime synchronization and lifecycle probe",
+      "status": "compiled-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP027",
+      "wave": 3,
+      "title": "Loader native regression integration",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP028",
+      "wave": 3,
+      "title": "Mach IPC synthetic contract probe",
+      "status": "compiled-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP029",
+      "wave": 3,
+      "title": "Guest runtime prerequisite reporting",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP030",
+      "wave": 3,
+      "title": "Reproducible targeted Linux build and CI foundation",
+      "status": "validated",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_03.md"
+      ],
+      "outcome": "Host build/contract or cross-build evidence recorded; no guest runtime execution. See per-work-package evidence."
+    },
+    {
+      "id": "WP031",
+      "wave": 4,
+      "title": "Collection ownership and invalid-input contracts",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP032",
+      "wave": 4,
+      "title": "Unicode and immutable/mutable string contracts",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP033",
+      "wave": 4,
+      "title": "Property-list round trip",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP034",
+      "wave": 4,
+      "title": "Bundle and resource contract probe",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP035",
+      "wave": 4,
+      "title": "Notification and reentrancy contracts",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP036",
+      "wave": 4,
+      "title": "Run-loop and timer lifecycle",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP037",
+      "wave": 4,
+      "title": "Operations, synchronization and timeout evidence",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP038",
+      "wave": 4,
+      "title": "Undo/document state round trip",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP039",
+      "wave": 4,
+      "title": "CF collections and time contracts",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP040",
+      "wave": 4,
+      "title": "Foundation compilation and validation record",
+      "status": "compiled-linked-runtime-blocked",
+      "evidence": [
+        "docs/maclinx/waves/WAVE_04.md"
+      ],
+      "outcome": "Original contract probes compile; linked using identified older public Darling libraries. No guest assertions executed. Undo zero-limit source defect has strict pending regression."
+    },
+    {
+      "id": "WP041",
+      "wave": 5,
+      "title": "Original application lifecycle and windows",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP042",
+      "wave": 5,
+      "title": "Scrollable tracks and timeline view",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP043",
+      "wave": 5,
+      "title": "Mixer sliders and controls",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP044",
+      "wave": 5,
+      "title": "Menu commands and keyboard shortcuts",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP045",
+      "wave": 5,
+      "title": "Panels, resize and split-view contracts",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP046",
+      "wave": 5,
+      "title": "Waveform drawing and rendering fixtures",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP047",
+      "wave": 5,
+      "title": "Document save/open round trip",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP048",
+      "wave": 5,
+      "title": "Responder and focus probes",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP049",
+      "wave": 5,
+      "title": "Guest GUI build/run manifest",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP050",
+      "wave": 5,
+      "title": "Desktop integration evidence and blockers",
+      "status": "in-progress",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP051",
+      "wave": 6,
+      "title": "ASBD format contract audit and tests",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP052",
+      "wave": 6,
+      "title": "HAL buffer property consistency",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP053",
+      "wave": 6,
+      "title": "Audio timestamp unit correctness",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP054",
+      "wave": 6,
+      "title": "Stream failure propagation review",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP055",
+      "wave": 6,
+      "title": "Listener lifetime and reentrancy",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP056",
+      "wave": 6,
+      "title": "Ring-buffer and realtime data path tests",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP057",
+      "wave": 6,
+      "title": "Device/format/backend test registration",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP058",
+      "wave": 6,
+      "title": "PCM continuity and callback matrix",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP059",
+      "wave": 6,
+      "title": "Virtual-server and hardware prerequisite evidence",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP060",
+      "wave": 6,
+      "title": "CoreAudio integration review and measured limits",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP061",
+      "wave": 7,
+      "title": "MusicDevice selector dispatch",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP062",
+      "wave": 7,
+      "title": "Synthetic Audio Unit factory and host",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP063",
+      "wave": 7,
+      "title": "Component lifecycle and failure contracts",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP064",
+      "wave": 7,
+      "title": "Original instrument and effect kernels",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP065",
+      "wave": 7,
+      "title": "Offline PCM render validation",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP066",
+      "wave": 7,
+      "title": "MIDI packet ABI and packet builders",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP067",
+      "wave": 7,
+      "title": "MIDI endpoint/client service contracts",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP068",
+      "wave": 7,
+      "title": "Virtual routing and timestamp probes",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP069",
+      "wave": 7,
+      "title": "Linux MIDI backend integration boundary",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP070",
+      "wave": 7,
+      "title": "Audio/MIDI pipeline integration evidence",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP071",
+      "wave": 8,
+      "title": "Display-link documented lifecycle errors",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP072",
+      "wave": 8,
+      "title": "Display-link callback/state regression",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP073",
+      "wave": 8,
+      "title": "CPU bitmap/waveform workload",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP074",
+      "wave": 8,
+      "title": "Layer/scrolling/control workload",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP075",
+      "wave": 8,
+      "title": "CoreVideo buffer ownership contract",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP076",
+      "wave": 8,
+      "title": "CoreMedia image matching contract",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP077",
+      "wave": 8,
+      "title": "GPU backend availability reporting",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP078",
+      "wave": 8,
+      "title": "High-DPI/display probe coverage",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP079",
+      "wave": 8,
+      "title": "Graphics regression integration",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP080",
+      "wave": 8,
+      "title": "Graphics correctness and performance limits",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP081",
+      "wave": 9,
+      "title": "Accelerate umbrella and C++ ABI",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP082",
+      "wave": 9,
+      "title": "Window function contracts",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP083",
+      "wave": 9,
+      "title": "Complex FFT forward and inverse",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP084",
+      "wave": 9,
+      "title": "Independent DFT and stride oracles",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP085",
+      "wave": 9,
+      "title": "Vector arithmetic/conversion edge cases",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP086",
+      "wave": 9,
+      "title": "vForce/BLAS/LAPACK ABI backlog",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP087",
+      "wave": 9,
+      "title": "CoreMedia rational timing contracts",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP088",
+      "wave": 9,
+      "title": "AVFoundation PCM extraction contracts",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP089",
+      "wave": 9,
+      "title": "Numerical sanitizers and integration",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP090",
+      "wave": 9,
+      "title": "DSP/media evidence and next priorities",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP091",
+      "wave": 10,
+      "title": "Studio reference workload packaging",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP092",
+      "wave": 10,
+      "title": "Original AU/MIDI/offline PCM pipeline",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP093",
+      "wave": 10,
+      "title": "Mach-O compile/link and runtime stages",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP094",
+      "wave": 10,
+      "title": "Document reload and export validation",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP095",
+      "wave": 10,
+      "title": "Integrated Linux test execution",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP096",
+      "wave": 10,
+      "title": "Independent review and regression correction",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP097",
+      "wave": 10,
+      "title": "Capability evidence and priority refresh",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP098",
+      "wave": 10,
+      "title": "Ten-wave/100-assignment reconciliation",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP099",
+      "wave": 10,
+      "title": "Provenance, limitations and durable handoff",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    },
+    {
+      "id": "WP100",
+      "wave": 10,
+      "title": "Coherent commits and default-branch publication",
+      "status": "pending",
+      "evidence": [],
+      "outcome": ""
+    }
+  ]
+}
